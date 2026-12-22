@@ -92,7 +92,7 @@
         </section>
       </aside>
     </div>
-    <p id="controls-hint" hidden>WASD / phím mũi tên để đi · E để trồng cây, nhặt đồ, vào bàn hoặc câu cá · M để mở bản đồ · Bấm vào bạn thú để tương tác</p>
+    <p id="controls-hint" hidden>WASD / phím mũi tên để đi · E để trồng cây, nhặt đồ, vào bàn hoặc câu cá · B để lên xuống xe · M để mở bản đồ · Bấm vào bạn thú để tương tác</p>
     <dialog id="game-panel" aria-labelledby="game-title">
       <div class="game-heading"><h2 id="game-title"></h2><button id="leave-table" class="button small" type="button">Rời bàn</button></div>
       <p id="table-offline" class="offline" role="status" hidden>Mất kết nối. Đang chờ vào lại bàn…</p>
@@ -122,7 +122,7 @@
     </dialog>
     <dialog id="utility-panel" aria-labelledby="utility-title"><div class="game-heading"><h2 id="utility-title"></h2><form method="dialog"><button class="button small">Đóng</button></form></div><div id="utility-content"></div></dialog>
     <dialog id="closet" aria-labelledby="closet-title"><div class="game-heading"><h2 id="closet-title">Phòng thay đồ</h2><button id="closet-close" class="button small">Đóng</button></div><div class="closet-layout"><div class="mirror"><canvas id="mirror" width="220" height="220" aria-label="Xem thử trang phục"></canvas><strong id="closet-coins"></strong></div><div><div id="closet-tabs" class="tabs"></div><div id="closet-items"></div><p id="closet-notice" role="status"></p></div></div></dialog>
-    <dialog id="map-panel" aria-labelledby="map-title"><div class="game-heading"><h2 id="map-title">Bản đồ</h2><form method="dialog"><button class="button small">Đóng</button></form></div><p class="muted">Chạm một nơi để tự đi tới đó.</p><canvas id="map-canvas" width="1240" height="880" aria-label="Bản đồ toàn khu đất"></canvas><div id="map-places"></div></dialog>
+    <dialog id="map-panel" aria-labelledby="map-title"><div class="game-heading"><h2 id="map-title">Bản đồ</h2><form method="dialog"><button class="button small">Đóng</button></form></div><p class="muted">Chạm một nơi để tự đi tới đó.</p><canvas id="map-canvas" width="1240" height="884" aria-label="Bản đồ toàn khu đất"></canvas><div id="map-places"></div></dialog>
     <dialog id="seed-panel" aria-labelledby="seed-title"><div class="game-heading"><h2 id="seed-title">Chọn hạt giống</h2><form method="dialog"><button class="button small">Đóng</button></form></div><div id="seed-list"></div><button id="buy-manure" class="button small" type="button"></button></dialog>
     <dialog id="child-panel"><div class="game-heading"><h2>Gửi bé tại quầy</h2><button id="child-close" class="button small">Đóng</button></div><p>Chọn một bé để nhận 5 xu. Bé sẽ rời đàn.</p><div id="child-options"></div></dialog>
     <div class="rotate-screen"><span aria-hidden="true">⤾</span><strong>Xoay ngang để vào vườn</strong><p>Giữ điện thoại nằm ngang để thấy bàn chơi và cần di chuyển.</p></div>

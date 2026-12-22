@@ -309,6 +309,25 @@ const acts = {
     target.armL[0] = target.armR[0] = -.7 + Math.sin(time / 700) * .04;
     out.lift = -.14;
   },
+  /** Feet follow the pedals. `turn` is the angle of the crank. */
+  ride(out, time, pet, act) {
+    const { target } = out, turn = act.turn ?? 0;
+    target.legL = [-1.05 + Math.sin(turn) * .42, 0, -.06]; target.legR = [-1.05 - Math.sin(turn) * .42, 0, .06];
+    target.armL = [-1.32, 0, .12]; target.armR = [-1.32, 0, -.12];
+    target.hips[0] = .16; target.hips[2] = Math.sin(turn) * .03; target.head[0] = -.12; out.lift = 0; out.rate = 30;
+    if (act.quick) out.mood ??= 'happy';
+  },
+  perch(out, time) {
+    const { target } = out;
+    target.legL = [-1.3, 0, -.3]; target.legR = [-1.3, 0, .3]; target.armL = [-1.35, 0, .3]; target.armR = [-1.35, 0, -.3];
+    target.head[2] = Math.sin(time / 420) * .08; out.lift = Math.abs(Math.sin(time / 210)) * .02; out.mood ??= 'happy';
+  },
+  swim(out, time, pet, act) {
+    const { target } = out, stroke = time / (act.quick ? 190 : 420);
+    target.armL = [-1.5 + Math.sin(stroke) * .7, 0, -.7 - Math.cos(stroke) * .4]; target.armR = [-1.5 + Math.sin(stroke) * .7, 0, .7 + Math.cos(stroke) * .4];
+    target.legL[0] = Math.sin(stroke * 2) * .5; target.legR[0] = -Math.sin(stroke * 2) * .5;
+    target.hips[0] = act.quick ? .5 : .08; target.head[0] = act.quick ? -.5 : -.06; out.lift = Math.sin(time / 480) * .05; out.rate = 14;
+  },
   fish(out, time) {
     const { target } = out;
     const cast = Math.min(1, time / 520);

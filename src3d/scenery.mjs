@@ -7,7 +7,7 @@ import { clock, toon } from './materials.mjs';
 import { lawn, openLawn, paintGround } from './ground.mjs';
 import { random, stool, toX, toZ, unit } from './layout.mjs';
 
-export const slab = (w, h, d, x = 0, y = 0, z = 0, r = .05) => new RoundedBoxGeometry(w, h, d, 2, Math.min(r, w / 2.01, h / 2.01, d / 2.01)).translate(x, y, z);
+export const slab = (w, h, d, x = 0, y = 0, z = 0, r = .05, round = 2) => new RoundedBoxGeometry(w, h, d, round, Math.min(r, w / 2.01, h / 2.01, d / 2.01)).translate(x, y, z);
 export const drum = (top, bottom, h, x = 0, y = 0, z = 0, sides = 20) => new THREE.CylinderGeometry(top, bottom, h, sides).translate(x, y, z);
 export const orb = (r, x = 0, y = 0, z = 0, detail = 12) => new THREE.SphereGeometry(r, detail, Math.ceil(detail * .7)).translate(x, y, z);
 
@@ -192,7 +192,8 @@ export function createScenery(library, { detail = 1 } = {}) {
   const coloured = toon({ vertexColors: true });
   const leaves = seeThrough(toon({ vertexColors: true, sway: .022, rim: .34 }));
   const bark = seeThrough(toon({ vertexColors: true }));
-  const geometry = library.geometry;
+  // Phones get the lighter sculpts for trees and bushes.
+  const geometry = detail < 1 ? new Proxy(library.geometry, { get: (all, name) => all[name + '-far'] ?? all[name] }) : library.geometry;
   const wood = trees.map(([x, y], i) => ({ x: toX(x), z: toZ(y), turn: next() * 6, size: (y > 380 ? .62 : .78) + next() * .12, pink: i % 3 !== 1 }));
   group.add(scatter(geometry['prop-trunk'], bark, wood), scatter(geometry['prop-sakura'], leaves, wood.filter(t => t.pink)), scatter(geometry['prop-leafy'], leaves, wood.filter(t => !t.pink)));
   const apples = wood.filter(t => !t.pink).flatMap(t => Array.from({ length: 7 }, () => {

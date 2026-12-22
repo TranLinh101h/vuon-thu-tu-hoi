@@ -238,3 +238,17 @@ body { background:#f1ecda; }
   .preview-item i { font-size:24px; } .preview-item b { min-height:1.2em; font-size:11px; }
   #seed-list { grid-template-columns:repeat(4,1fr); gap:6px; margin:6px 0; } .seed { padding:4px; } .seed i { font-size:24px; }
 }
+
+/* Moving on a phone: a larger stick that also appears under the thumb anywhere on the left half. */
+.in-room #garden { touch-action:none; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
+#joystick { width:clamp(128px,13vw,160px); background:radial-gradient(circle,#69864f66 58%,#69864fb0); }
+#joystick-thumb { width:44%; }
+.walk-pad { opacity:.82; transition:opacity .15s; } .walk-pad.held { opacity:1; }
+.walk-pad::before { content:''; position:absolute; inset:-14px; border-radius:50%; }
+@media (orientation:landscape) and (max-height:550px) { #joystick { width:clamp(118px,34vh,150px); } .walk-pad { left:max(16px,env(safe-area-inset-left)); bottom:max(14px,env(safe-area-inset-bottom)); } }
+@media (pointer:coarse) { .scene-hud .button { min-height:44px; padding-inline:16px; } #joystick { width:clamp(124px,36vh,164px); } }
+@media (pointer:fine) and (min-width:900px) and (min-height:551px) { #joystick { width:112px; } }
+/* Questions from friends. */
+.banner { position:absolute; z-index:3; left:50%; top:18%; transform:translateX(-50%); display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:8px; max-width:88%; padding:10px 14px; border-radius:20px; background:#fffbe9f5; border:3px solid #ffd35e; box-shadow:0 5px 16px #3b563860; color:#54412f; }
+.banner[hidden] { display:none; }
+#map-canvas { max-width:calc((100dvh - 236px) * 1.403); }

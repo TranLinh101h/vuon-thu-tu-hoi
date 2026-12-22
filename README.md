@@ -12,7 +12,7 @@ Game web 3D cho 1–6 người. Corgi, mèo cam, thỏ trắng, gấu trúc, v�
 
 ## Bản 3D
 
-Game vẽ bằng WebGL 2 qua Three.js. Máy không có WebGL 2 hoặc không tải được phần 3D sẽ tự dùng bản vẽ 2D cũ. Có thể mở bản 2D bằng cách thêm `?2d=1` vào địa chỉ, trước dấu `#`. Khi khung hình bị chậm, game tự giảm độ phân giải rồi tắt bóng đổ.
+Game vẽ bằng WebGL 2 qua Three.js. Máy không có WebGL 2 hoặc không tải được phần 3D sẽ tự dùng bản vẽ 2D cũ. Có thể mở bản 2D bằng cách thêm `?2d=1` vào địa chỉ, trước dấu `#`. Game chỉ vẽ những gì camera nhìn thấy, cây ở xa dùng mẫu đơn giản. Khi khung hình vẫn chậm, game tự giảm độ phân giải rồi tắt bóng đổ.
 
 Người chơi chỉ cần `npm ci` và `npm start`, vì hai tệp 3D đã dựng sẵn nằm trong `public`:
 
@@ -25,13 +25,16 @@ Người chơi chỉ cần `npm ci` và `npm start`, vì hai tệp 3D đã dựn
 
 ## Khu đất, nông trại và khám phá
 
-- **Khu đất** rộng khoảng 13 lần vườn cũ. Bốn cổng rào dẫn ra Rừng Thông (bắc), Rừng Trúc và Đồng Voi (đông), Nông trại (nam), Rừng Phong, Hồ lớn và Rừng Nấm (tây). Hồ lớn cũng câu cá được.
+- **Khu đất** rộng khoảng 27 lần vườn cũ. Bốn cổng rào dẫn ra Rừng Thông (bắc), Rừng Trúc và Đồng Voi (đông), Nông trại (nam), Rừng Phong, Hồ lớn và Rừng Nấm (tây). Hồ lớn cũng câu cá được.
 - **Bản đồ nhỏ** ở góc phải cho biết hướng đi, bạn bè và các nơi gần đó. Chạm vào (hoặc nhấn M) để mở bản đồ lớn, chạm một nơi để tự đi tới.
 - **Nông trại:** mỗi người có 6 luống riêng. Gieo hạt, tưới khi thấy 💧, bắt sâu khi thấy 🐛, bón phân (nhặt 💩 hoặc mua 2 xu) để được gấp đôi quả, thu hoạch rồi mang 🧺 đến quầy bán. Cây chỉ lớn khi đất còn ướt. Bạn bè có thể tưới và bắt sâu giúp nhau, chỉ chủ luống được gieo và thu hoạch. Luống được lưu trong hồ sơ.
 - **Rừng:** 9 loài thú hoang (21 con). Vuốt ve để ghi vào Sổ khám phá, cho ăn món chúng thích để nhận quà. Nhặt quả thông, măng, nấm, lá phong, lông vũ và pha lê để bán. Lần đầu tới một vùng được 3 xu, làm quen một loài được 4 xu.
+- **Khu vui chơi** nằm phía đông, sau Rừng Trúc và Đồng Voi. **Bãi biển** nằm phía nam, dưới Nông trại, có cầu gỗ và một đảo nhỏ. Xuống nước thì nhân vật bơi, chậm hơn đi bộ.
+- **Xe đạp:** mua ở quầy hàng trong vườn nhà (mở Cửa hàng → 🚲 Xe đạp), dùng mãi và nhanh gấp 1,8 lần đi bộ. Bấm **Lên xe** hoặc phím B. Muốn chở bạn, chạy lại gần, bấm vào bạn rồi chọn **Mời lên xe**. Bạn đó bấm đồng ý mới lên và xuống lúc nào cũng được. Xe tự cất khi xuống nước hoặc ngồi vào bàn.
+- **Trên điện thoại:** đặt ngón cái ở bất cứ đâu trên nửa trái màn hình rồi kéo để đi. Cần điều khiển tự chạy tới dưới ngón tay.
 - **Âm thanh:** nhạc riêng cho từng vùng và bàn chơi, tạo ngay trong trình duyệt từ `public/sound.mjs`, không cần tệp nhạc. Bật tắt bằng nút 🔊 hoặc chọn riêng nhạc và hiệu ứng trong ⚙ → Trong vườn.
 
-Giá hạt, giá bán và thời gian lớn nằm ở đầu `public/farm.mjs`. Vị trí rừng, đường mòn và luống nằm trong `public/world.mjs`.
+Giá hạt, giá bán và thời gian lớn nằm ở đầu `public/farm.mjs`. Vị trí rừng, đường mòn, luống, khu vui chơi và bờ biển nằm trong `public/world.mjs`. Giá xe đạp nằm trong `public/bikes.mjs`.
 
 ## Chạy trên Mac
 

@@ -22,15 +22,15 @@ const longestGuess = 120;
 
 /** Recent server positions of one animal, drawn slightly in the past so motion never stutters. */
 export function createTrack(first, time) {
-  const points = [{ time, x: first.x, y: first.y, push: first.push }];
+  const points = [{ time, x: first.x, y: first.y, push: first.push, ride: first.ride, boost: first.boost }];
   return {
-    add({ x, y, push }, time) {
+    add({ x, y, push, ride, boost }, time) {
       const last = points.at(-1);
       if (time <= last.time) return;
-      if (Math.hypot(x - last.x, y - last.y) > 90) points.length = 0;
+      if (Math.hypot(x - last.x, y - last.y) > 150) points.length = 0;
       // The server is silent while nothing moves, so the old position held until just before this one.
       else if (time - last.time > 250) points.push({ ...last, time: time - 100, push: undefined });
-      points.push({ time, x, y, push });
+      points.push({ time, x, y, push, ride, boost });
       while (points.length > 24) points.shift();
     },
     sample(time) {
@@ -42,7 +42,7 @@ export function createTrack(first, time) {
         const { x = 0, y = 0 } = to.push ?? {};
         if (!x && !y) return { x: to.x, y: to.y, vx: 0, vy: 0, speed: 0 };
         const fresh = time - to.time < longestGuess * 2;
-        return { ...move(to, x, y, late), vx: x, vy: y, speed: fresh ? Math.min(1, Math.hypot(x, y)) : 0 };
+        return { ...move(to, x, y, late, to.ride, to.boost), vx: x, vy: y, speed: fresh ? Math.min(1, Math.hypot(x, y)) : 0 };
       }
       const span = to.time - from.time, step = (time - from.time) / span;
       const vx = (to.x - from.x) / span * 1000 / speed, vy = (to.y - from.y) / span * 1000 / speed;
@@ -58,8 +58,9 @@ export function createPrediction({ x, y }) {
   let fixX = 0, fixY = 0;
   const own = {
     x, y,
-    advance(input, seconds, now) {
-      const next = move(own, input.x, input.y, seconds);
+    /** ride and boost: how the animal gets about, see move(). */
+    advance(input, seconds, now, ride, boost) {
+      const next = move(own, input.x, input.y, seconds, ride, boost);
       const ease = 1 - Math.exp(-seconds * 9);
       const dx = fixX * ease, dy = fixY * ease;
       fixX -= dx; fixY -= dy;
@@ -69,7 +70,7 @@ export function createPrediction({ x, y }) {
       while (trail.length > 2 && trail[0].time < now - 900) trail.shift();
     },
     /** settled: the server has processed every input and the player stands still. */
-    confirm(point, settled) {
+    confirm(point, settled, pace = 1) {
       let near = own, gap = Math.hypot(point.x - own.x, point.y - own.y);
       if (!settled) for (let i = 1; i < trail.length; i++) {
         const a = trail[i - 1], dx = trail[i].x - a.x, dy = trail[i].y - a.y, long = dx * dx + dy * dy;
@@ -77,11 +78,11 @@ export function createPrediction({ x, y }) {
         const spot = { x: a.x + dx * t, y: a.y + dy * t }, away = Math.hypot(point.x - spot.x, point.y - spot.y);
         if (away < gap) { gap = away; near = spot; }
       }
-      if (gap > 38) {
+      if (gap > 38 * Math.max(1, pace)) {
         own.x = point.x; own.y = point.y;
         trail.length = 0; trail.push({ x: own.x, y: own.y, time: 0 });
         fixX = fixY = 0;
-      } else if (gap > (settled ? .3 : 3)) { fixX = point.x - near.x; fixY = point.y - near.y; }
+      } else if (gap > (settled ? .3 : 3 * Math.max(1, pace))) { fixX = point.x - near.x; fixY = point.y - near.y; }
       else fixX = fixY = 0;
     },
   };

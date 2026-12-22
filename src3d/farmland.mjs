@@ -56,7 +56,7 @@ const scarecrow = () => build([[drum(.045, .05, 1.5, 0, .75, 0, 7), '#a97a50'], 
 /** Fields with everyone's crops, the barn, and things to pick up in the forests. */
 export function createFarmland(library, scene) {
   const group = new THREE.Group(), paint = toon({ vertexColors: true }), swaying = toon({ vertexColors: true, sway: .04 });
-  const soil = build([[slab(1.4, .16, 1.12, 0, .04, 0, .07), '#ffffff'], ...[-.3, 0, .3].map(z => [slab(1.22, .07, .16, 0, .12, z, .035), '#ffffff'])]);
+  const soil = build([[slab(1.4, .16, 1.12, 0, .04, 0, .07, 1), '#ffffff'], ...[-.3, 0, .3].map(z => [slab(1.22, .07, .16, 0, .12, z, .035, 1), '#ffffff'])]);
   const frame = build([[slab(5.5, .05, 3.9, 0, .005, 0, .02), '#d9b878'], ...[-1, 1].flatMap(side => [[slab(5.6, .1, .1, 0, .06, side * 1.93, .04), '#b98350'], [slab(.1, .1, 3.9, side * 2.76, .06, 0, .04), '#b98350']])]);
   const beds = new THREE.InstancedMesh(soil, toon(), fields.length * bedsPerField), frames = new THREE.InstancedMesh(frame, paint, fields.length);
   beds.receiveShadow = frames.receiveShadow = true;

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { barn, bounds, fields, gates, height, lake, regionAt, regions, seeded, trailDistance, width, woods } from '../public/world.mjs';
-import { toon } from './materials.mjs';
+import { attractions, barn, beachTop, bounds, coast, fields, gates, height, inSea, island, lake, onTrack, pier, regionAt, regions, seeded, shoreline, trailDistance, width, woods } from '../public/world.mjs';
+import { clock, toon } from './materials.mjs';
 import { build, drum, orb, seeThrough, slab, textPlate, water } from './scenery.mjs';
 import { fromX, fromZ, toX, toZ, unit } from './layout.mjs';
 
@@ -22,7 +22,7 @@ function landMap(detail) {
     for (const [dx, dy] of around) colors[regionAt({ x: x + dx + bendX, y: y + dy + bendY })].forEach((value, axis) => { sum[axis] += value / around.length; });
     const shade = (.97 + next() * .05) * 255;
     for (let axis = 0; axis < 3; axis++) data[at + axis] = Math.min(255, sum[axis] * shade);
-    data[at + 3] = Math.min(255, trailDistance(x, y) * 2);
+    data[at + 3] = Math.min(255, trailDistance(x, y, 128) * 2);
   }
   const map = new THREE.DataTexture(data, w, h);
   map.magFilter = map.minFilter = THREE.LinearFilter;
@@ -30,16 +30,28 @@ function landMap(detail) {
   return map;
 }
 
+/** Random grey dots. Looking them up is far cheaper for a phone than working them out for every pixel. */
+function noiseMap() {
+  const next = seeded(5), data = new Uint8Array(256 * 256 * 4);
+  for (let i = 0; i < data.length; i += 4) data.fill(next() * 256, i, i + 4);
+  const map = new THREE.DataTexture(data, 256, 256);
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.magFilter = map.minFilter = THREE.LinearFilter;
+  map.needsUpdate = true;
+  return map;
+}
+
 function land(detail) {
-  const material = new THREE.MeshLambertMaterial({ color: '#ffffff' }), map = { value: landMap(detail) };
+  const material = new THREE.MeshLambertMaterial({ color: '#ffffff' }), map = { value: landMap(detail) }, noise = { value: noiseMap() };
   const clearings = Object.values(regions).filter(({ r }) => r).map(({ x, y, r }) => `clear = max(clear, 1. - smoothstep(${(r * .5).toFixed(1)}, ${(r + 24).toFixed(1)}, distance(at, vec2(${x.toFixed(1)}, ${y.toFixed(1)})) + wobble * 16.));`).join('\n');
   material.onBeforeCompile = shader => {
     shader.uniforms.uLand = map;
+    shader.uniforms.uNoise = noise;
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vPlace;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPlace = position.xz;');
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
       varying vec2 vPlace; uniform sampler2D uLand;
-      float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-      float grain(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + 1.), f.x), f.y); }
+      uniform sampler2D uNoise;
+      float grain(vec2 p) { vec2 i = floor(p), f = fract(p); return texture2D(uNoise, (i + f * f * (3. - 2. * f) + .5) / 256.).r; }
       vec3 paint(vec3 c) { return pow(c, vec3(2.2)); }`).replace('#include <color_fragment>', `
       vec2 at = vPlace * ${unit}. + vec2(${width / 2}., ${height / 2}.);
       vec4 land = texture2D(uLand, (at - vec2(${area.left}., ${area.top}.)) / vec2(${area.width}., ${area.height}.));
@@ -55,6 +67,15 @@ function land(detail) {
       float shore = length((at - vec2(${lake.x}., ${lake.y}.)) / vec2(${lake.rx}., ${lake.ry}.)) + wobble * .012;
       color = mix(color, vec3(.937, .863, .663), 1. - smoothstep(1.1, 1.14, shore));
       color = mix(color, vec3(.36, .7, .74), 1. - smoothstep(1., 1.02, shore));
+      if (at.y > ${beachTop - 80}.) {
+        // The beach: dry sand, a darker wet band and the sea bed.
+        float tide = min(at.y - (${coast.base}.${coast.waves.map(([high, long]) => ` + sin(at.x / ${long}.) * ${high}.`).join('')}), distance(at, vec2(${island.x}., ${island.y}.)) - ${island.r}.);
+        float dry = smoothstep(${beachTop - 40}., ${beachTop + 30}., at.y + wobble * 14.);
+        vec3 beach = mix(vec3(.976, .91, .72), vec3(.945, .85, .63), soft) * (.97 + fine * .06);
+        beach = mix(beach, vec3(.85, .74, .55), smoothstep(-26., -6., tide + wobble * 5.));
+        beach = mix(beach, vec3(.45, .78, .78), smoothstep(0., 90., tide));
+        color = mix(color, beach, dry);
+      }
       diffuseColor.rgb = paint(color);`);
   };
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(area.width / unit, area.height / unit).rotateX(-Math.PI / 2).translate(toX(area.left + area.width / 2), 0, toZ(area.top + area.height / 2)), material);
@@ -65,11 +86,12 @@ function land(detail) {
 
 /** Trees past the edge of the land. Nobody walks there, so they exist only on screen. */
 function frontier() {
-  const next = seeded(31), list = [];
+  const next = seeded(31), list = [], sand = regions.beach.tree;
   for (let y = bounds.top - 560; y < bounds.bottom + 380; y += 84) for (let x = bounds.left - 620; x < bounds.right + 620; x += 92) {
     if (x > bounds.left + 10 && x < bounds.right - 10 && y > bounds.top + 10 && y < bounds.bottom - 10) continue;
     const spot = { x: x + (next() - .5) * 60, y: y + (next() - .5) * 54, size: 1 + next() * .5, turn: next() * 6.28 };
-    list.push({ ...spot, kind: regions[regionAt(spot)].tree ?? 'leafy' });
+    const kind = regions[regionAt(spot)].tree ?? 'leafy';
+    if (kind !== sand || spot.y < shoreline(spot.x) - 90) list.push({ ...spot, kind });
   }
   return list;
 }
@@ -84,29 +106,91 @@ const cane = () => build([[0, 0, 2.9, .09], [.34, .2, 3.5, .1], [-.3, .24, 3.2, 
   return pieces;
 }));
 
-/** Draws only what is near the camera out of long lists of spots, with a fixed number of draw calls. */
-function streamed(parts, spots, limit) {
-  const meshes = parts.map(([geometry, material, shadow]) => {
-    const mesh = new THREE.InstancedMesh(geometry, material, limit);
-    mesh.frustumCulled = false; mesh.count = 0; mesh.castShadow = Boolean(shadow); mesh.receiveShadow = false;
+/** Things farther from the camera target than this use the simple shapes and drop no shadow. */
+const closeUp = 8.5;
+/**
+ * Draws only what the camera can see out of long lists of spots, with a fixed number of draw calls.
+ * parts: [geometry, material, shadow, simple geometry]. The spots of one layer share all of its parts.
+ */
+function streamed(parts, spots, limit, { tall = 2.6, wide = 1.4, far = false } = {}) {
+  const make = (geometry, material, shadow, count) => {
+    const mesh = new THREE.InstancedMesh(geometry, material, count);
+    mesh.frustumCulled = false; mesh.count = 0; mesh.visible = false; mesh.castShadow = Boolean(shadow);
     return mesh;
-  });
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), p = new THREE.Vector3(), s = new THREE.Vector3(), c = new THREE.Color();
+  };
+  const close = parts.map(([geometry, material, shadow]) => make(geometry, material, shadow, limit));
+  const plain = far ? parts.map(([geometry, material, , simple]) => make(simple ?? geometry, material, false, limit * 3)) : [];
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), p = new THREE.Vector3(), s = new THREE.Vector3(), c = new THREE.Color(), ball = new THREE.Sphere();
   return {
-    meshes,
+    meshes: [...close, ...plain],
     refill(view) {
-      let used = 0;
+      let near = 0, back = 0;
       for (const spot of typeof spots === 'function' ? spots(view) : spots) {
-        const x = toX(spot.x), z = toZ(spot.y);
-        if (Math.abs(x - view.x) > view.wide || z < view.z - view.deep || z > view.z + view.near || used >= limit) continue;
-        m.compose(p.set(x, 0, z), q.setFromAxisAngle(up, spot.turn ?? 0), s.setScalar(spot.size ?? 1));
-        for (const mesh of meshes) { mesh.setMatrixAt(used, m); if (spot.color) mesh.setColorAt(used, c.set(spot.color)); }
-        used++;
+        const x = toX(spot.x), z = toZ(spot.y), size = spot.size ?? 1;
+        if (Math.abs(x - view.x) > view.wide || z < view.z - view.deep || z > view.z + view.near) continue;
+        ball.center.set(x, tall * size * .5, z); ball.radius = Math.max(tall * .5, wide) * size + view.slack;
+        const seen = view.frustum.intersectsSphere(ball), here = !far || Math.hypot(x - view.x, z - view.z) < closeUp;
+        // A tree just outside the picture can still throw its shadow into it.
+        if (!seen && !(far && here && close[0].castShadow)) continue;
+        if (here ? near >= limit : back >= limit * 3) continue;
+        m.compose(p.set(x, 0, z), q.setFromAxisAngle(up, spot.turn ?? 0), s.setScalar(size));
+        for (const mesh of here ? close : plain) { mesh.setMatrixAt(here ? near : back, m); if (spot.color) mesh.setColorAt(near, c.set(spot.color)); }
+        if (here) near++; else back++;
       }
-      for (const mesh of meshes) { mesh.count = used; mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true; }
+      for (const mesh of close) mesh.count = near;
+      for (const mesh of plain) mesh.count = back;
+      for (const mesh of [...close, ...plain]) {
+        mesh.visible = mesh.count > 0;
+        if (!mesh.visible) continue;
+        mesh.instanceMatrix.clearUpdateRanges(); mesh.instanceMatrix.addUpdateRange(0, mesh.count * 16); mesh.instanceMatrix.needsUpdate = true;
+        if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      }
     },
   };
 }
+
+/** The sea: long swells, sun glints and foam that breathes along the sand. */
+function sea() {
+  const far = 1500, left = bounds.left - margin, right = bounds.right + margin, top = coast.base - 70, bottom = bounds.bottom + far;
+  const material = new THREE.ShaderMaterial({
+    uniforms: { uTime: clock, uAir: { value: new THREE.Color('#bfe9f2') } }, transparent: true, depthWrite: false,
+    vertexShader: 'varying vec2 vAt; varying float vFar; void main(){ vAt = position.xz; vec4 eye = modelViewMatrix * vec4(position, 1.); vFar = -eye.z; gl_Position = projectionMatrix * eye; }',
+    fragmentShader: `varying vec2 vAt; varying float vFar; uniform float uTime; uniform vec3 uAir;
+      float swell(vec2 p){ return sin(p.x*1.1+uTime*.6)+sin(p.y*2.3-uTime*.9)+sin((p.x-p.y)*1.7+uTime*.4)+sin(p.y*3.9+sin(p.x*.8+uTime*.3)*1.6-uTime*.5); }
+      void main(){
+        vec2 at = vAt * ${unit}. + vec2(${width / 2}., ${height / 2}.);
+        float line = at.y - (${coast.base}.${coast.waves.map(([high, long]) => ` + sin(at.x / ${long}.) * ${high}.`).join('')});
+        float tide = min(line, distance(at, vec2(${island.x}., ${island.y}.)) - ${island.r}.);
+        float reach = tide + 7. - (sin(uTime * .8 + at.x * .012) * .5 + .5) * 12. + sin(at.x * .06 + uTime) * 2.;
+        if (reach < 0.) discard;
+        vec3 color = mix(vec3(.56,.9,.86), vec3(.2,.64,.8), smoothstep(0., 230., tide));
+        float ripple = swell(vAt * 1.3);
+        color += vec3(.13) * smoothstep(.16, .0, abs(ripple)) * .7;
+        color += vec3(.45) * smoothstep(3.1, 3.6, swell(vAt * 1.9 + 7.));
+        float foam = smoothstep(9., 2., reach) + smoothstep(4.5, 1., abs(reach - 24. - sin(at.x * .045) * 5.)) * .55;
+        color = mix(color, vec3(1.), clamp(foam, 0., 1.) * .9);
+        float alpha = mix(.62, .93, smoothstep(0., 160., tide)) + foam * .3;
+        gl_FragColor = vec4(mix(color, uAir, smoothstep(24., 46., vFar)), min(alpha, 1.));
+        #include <colorspace_fragment>
+      }`,
+  });
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry((right - left) / unit, (bottom - top) / unit).rotateX(-Math.PI / 2).translate(toX((left + right) / 2), .02, toZ((top + bottom) / 2)), material);
+  mesh.renderOrder = 1;
+  return mesh;
+}
+
+/** Curved trunk with a crown of drooping leaves and two coconuts. */
+const palm = () => {
+  const pieces = [];
+  let x = 0, y = 0;
+  for (let i = 0; i < 8; i++) { const lean = i * .035; pieces.push([new THREE.CylinderGeometry(.13 - i * .007, .15 - i * .007, .36, 7).rotateZ(-lean).translate(x, y + .16, 0), i % 2 ? '#b98a5c' : '#a97a4e']); x += Math.sin(lean) * .33; y += .33; }
+  for (let i = 0; i < 8; i++) {
+    const turn = i / 8 * 6.283;
+    for (let k = 0; k < 4; k++) pieces.push([new THREE.SphereGeometry(1, 6, 4).scale(.3, .035, .17 - k * .022).rotateZ(.25 - k * .42).translate(.26 + k * .37, .1 + [0, .06, -.06, -.3][k], 0).rotateY(turn).translate(x, y, 0), (i + k) % 2 ? '#58b26a' : '#6cc77a']);
+  }
+  for (const [dx, dz] of [[.14, .1], [-.12, .12], [.02, -.15]]) pieces.push([orb(.11, x + dx, y - .08, dz, 8), '#8a5a3a']);
+  return build(pieces);
+};
 
 const growth = {
   farm: { tuft: ['#a9cf57', '#c2dd6d'], bloom: ['#fff3a6', '#ffffff', '#ffcf7a'], many: 1 },
@@ -115,7 +199,10 @@ const growth = {
   savanna: { tuft: ['#d8b957', '#ecd07a'], bloom: ['#ffb25c', '#fff0a6', '#ff8f6b'], many: 1.6 },
   mushroom: { tuft: ['#6fae8c', '#8cc7a4'], bloom: ['#d9b3ff', '#b3e6ff', '#ffc4ee'], many: 1 },
   maple: { tuft: ['#cf9b4c', '#b9b45c'], bloom: ['#ff9b5c', '#ffd27a', '#e9664c'], many: 1.2 },
+  park: { tuft: ['#a5d46a', '#c0e283'], bloom: ['#ff9dbb', '#ffffff', '#ffe07a', '#c79be0', '#8fd8f5'], many: 1.1 },
 };
+const paved = Object.values(attractions).flatMap(({ yard }) => yard ? [yard] : []);
+const onPaving = (x, y) => paved.some(([left, top, right, bottom]) => x > left - 24 && x < right + 24 && y > top - 24 && y < bottom + 40);
 /** Grass and flowers grow from the cell number, so they need no storage however large the land is. */
 function meadow(kind, detail, share, size) {
   const step = 44;
@@ -126,15 +213,25 @@ function meadow(kind, detail, share, size) {
       const next = seeded(i * 73856093 ^ j * 19349663 ^ share * 1000);
       const x = (i + next()) * step, y = (j + next()) * step, region = regionAt({ x, y });
       const set = growth[region];
-      if (!set || inVillage(x, y) || next() > share * set.many * detail || trailDistance(x, y) < 31 || inLake(x, y) || farmYard(x, y)) continue;
+      if (!set || inVillage(x, y) || next() > share * set.many * detail || trailDistance(x, y, 40) < 31 || inLake(x, y) || farmYard(x, y) || region === 'park' && (onPaving(x, y) || onTrack({ x, y }).off < 70)) continue;
       const colors = set[kind], color = colors[Math.floor(next() * colors.length)];
       for (let n = kind === 'bloom' ? 3 : 2; n; n--) yield { x: x + (next() - .5) * 30, y: y + (next() - .5) * 26, turn: next() * 6, size: size * (.8 + next() * .6), color };
     }
   };
 }
 
-const sky = { village: '#cdebd9', farm: '#dcefcd', pine: '#b9dccb', bamboo: '#d5edc4', savanna: '#f6e4b4', mushroom: '#bcd6dc', maple: '#f3d7b4' };
-const drift = { pine: ['#d9f0dc', '#ffffff'], bamboo: ['#a9d97b', '#c8e89a'], savanna: ['#fff0b8', '#f7d98a'], mushroom: ['#c8fff0', '#e3c8ff', '#fff6b0'], maple: ['#f29a3f', '#e2663a', '#f9c45c'], farm: ['#fff3c0', '#ffffff'] };
+const sky = { village: '#cdebd9', farm: '#dcefcd', pine: '#b9dccb', bamboo: '#d5edc4', savanna: '#f6e4b4', mushroom: '#bcd6dc', maple: '#f3d7b4', park: '#d3eef5', beach: '#bfe9f2' };
+const drift = { pine: ['#d9f0dc', '#ffffff'], bamboo: ['#a9d97b', '#c8e89a'], savanna: ['#fff0b8', '#f7d98a'], mushroom: ['#c8fff0', '#e3c8ff', '#fff6b0'], maple: ['#f29a3f', '#e2663a', '#f9c45c'], farm: ['#fff3c0', '#ffffff'], park: ['#ffb3cb', '#ffe07a', '#8fd8f5'] };
+
+/** The wooden pier. */
+function jetty(material) {
+  const pieces = [], long = (pier.bottom - pier.top) / unit;
+  for (let i = 0; i * .32 < long; i++) pieces.push([slab(1.62, .09, .28, 0, .1 + (i % 3) * .008, i * .32 + .14, .03), i % 2 ? '#c98f5e' : '#dba872']);
+  for (let z = .3; z < long; z += 1.5) for (const side of [-.82, .82]) pieces.push([drum(.07, .08, .9, side, .1, z, 8), '#96633f'], [orb(.085, side, .56, z, 7), '#e8b679']);
+  const mesh = new THREE.Mesh(build(pieces), material);
+  mesh.position.set(toX(pier.x), 0, toZ(pier.top)); mesh.castShadow = mesh.receiveShadow = true;
+  return mesh;
+}
 
 function gate({ x, y, turn, text }) {
   const group = new THREE.Group();
@@ -153,7 +250,8 @@ function gate({ x, y, turn, text }) {
 
 /** Everything outside the village fence. */
 export function createWilds(library, scene, effects, { detail = 1 } = {}) {
-  const group = new THREE.Group(), { geometry } = library;
+  // Phones get the lighter sculpts even up close.
+  const group = new THREE.Group(), geometry = detail < 1 ? new Proxy(library.geometry, { get: (all, name) => all[name + '-far'] ?? all[name] }) : library.geometry;
   const bark = seeThrough(toon({ vertexColors: true })), solid = seeThrough(toon({ vertexColors: true })), plain = toon({ vertexColors: true });
   const leaves = seeThrough(toon({ vertexColors: true, sway: .02, rim: .3 })), reedy = seeThrough(toon({ vertexColors: true, sway: .035, rim: .2 }));
   const trees = [...woods, ...frontier()], of = kind => trees.filter(tree => tree.kind === kind);
@@ -165,48 +263,58 @@ export function createWilds(library, scene, effects, { detail = 1 } = {}) {
     const a = next() * 6.28, far = r + 8 + next() * 46, spot = { x: x + Math.cos(a) * far, y: y + Math.sin(a) * far * .96, turn: next() * 6, size: .5 + next() * .6 };
     if (trailDistance(spot.x, spot.y) > 46) (n % 3 ? bush : stone).push(spot);
   }
+  for (let n = 0; n < 40; n++) { const x = bounds.left + 60 + next() * (bounds.right - bounds.left - 120); stone.push({ x, y: shoreline(x) + 14 + next() * 26, turn: next() * 6, size: .35 + next() * .55 }); }
+  for (let n = 0; n < 22; n++) { const a = n / 22 * 6.283 + next() * .2; stone.push({ x: island.x + Math.cos(a) * (island.r + 6), y: island.y + Math.sin(a) * (island.r + 4), turn: next() * 6, size: .45 + next() * .5 }); }
   for (let n = 0; n < 34; n++) { const a = n / 34 * 6.283; stone.push({ x: lake.x + Math.cos(a) * (lake.rx + 14), y: lake.y + Math.sin(a) * (lake.ry + 12), turn: next() * 6, size: .5 + next() * .45 }); }
   for (const tree of of('shroom')) for (let n = 0; n < 3; n++) { const a = next() * 6.28; cap.push({ x: tree.x + Math.cos(a) * 40, y: tree.y + Math.sin(a) * 36, turn: a, size: .9 + next() * 1.3 }); }
+  const lod = name => library.geometry[name + '-far'], forest = { far: true, tall: 3.4, wide: 1.6 };
+  const trunk = [geometry['prop-trunk'], bark, true, lod('prop-trunk')];
   const layers = [
-    streamed([[stem, toonBark(), true], [geometry['prop-pine'], leaves, true]], of('pine'), 150),
-    streamed([[cane(), reedy, true]], of('bamboo'), 120),
-    streamed([[geometry['prop-trunk'], bark, true], [geometry['prop-maple'], leaves, true]], of('maple'), 150),
-    streamed([[geometry['prop-shroom'], solid, true]], of('shroom'), 120),
-    streamed([[geometry['prop-acacia'], leaves, true]], of('acacia'), 90),
-    streamed([[geometry['prop-trunk'], bark, true], [geometry['prop-leafy'], leaves, true]], of('leafy'), 90),
-    streamed([[geometry['prop-rock'], plain, true]], stone, 70),
-    streamed([[geometry['prop-bush'], toon({ vertexColors: true, sway: .02 }), true]], bush, 60),
-    streamed([[geometry['prop-morel'], plain, false]], cap, 90),
-    streamed([[blade, toon({ sway: .3, rim: .1 }), false]], meadow('tuft', detail, .5, 1.05), 1100),
-    streamed([[bloom, toon({ vertexColors: true, sway: .16, rim: .1 }), false]], meadow('bloom', detail, .13, 1), 420),
+    streamed([[stem, toonBark(), true, stem], [geometry['prop-pine'], leaves, true, lod('prop-pine')]], of('pine'), 60, forest),
+    streamed([[cane(), reedy, true]], of('bamboo'), 50, { ...forest, tall: 4 }),
+    streamed([trunk, [geometry['prop-maple'], leaves, true, lod('prop-maple')]], of('maple'), 60, forest),
+    streamed([[geometry['prop-shroom'], solid, true, lod('prop-shroom')]], of('shroom'), 50, forest),
+    streamed([[geometry['prop-acacia'], leaves, true, lod('prop-acacia')]], of('acacia'), 40, forest),
+    streamed([trunk, [geometry['prop-leafy'], leaves, true, lod('prop-leafy')]], of('leafy'), 50, forest),
+    streamed([[palm(), leaves, true]], [...of('palm'), { x: island.x - 34, y: island.y - 30, size: 1.15, turn: 1 }, { x: island.x + 38, y: island.y - 14, size: .95, turn: 4 }], 30, forest),
+    streamed([[lod('prop-rock'), plain, false]], stone, 60, { tall: .6, wide: .5 }),
+    streamed([[lod('prop-bush'), toon({ vertexColors: true, sway: .02 }), false]], bush, 50, { tall: 1, wide: .9 }),
+    streamed([[geometry['prop-morel'], plain, false]], cap, 60, { tall: .8, wide: .4 }),
+    streamed([[blade, toon({ sway: .3, rim: .1 }), false]], meadow('tuft', detail, .5, 1.05), 900, { tall: .3, wide: .2 }),
+    streamed([[bloom, toon({ vertexColors: true, sway: .16, rim: .1 }), false]], meadow('bloom', detail, .13, 1), 320, { tall: .3, wide: .2 }),
   ];
   function toonBark() { return seeThrough(toon({ color: '#94694c' })); }
   for (const { meshes } of layers) group.add(...meshes);
-  group.add(land(detail), water(lake));
+  const ocean = sea();
+  group.add(land(detail), water(lake), ocean, jetty(plain));
   const rail = [
     { x: gates.top, y: 28, turn: 0, text: '🌲 Rừng Thông' }, { x: gates.bottom, y: 532, turn: 0, text: '🌾 Nông trại' },
+    { x: 2275, y: 283, turn: Math.PI / 2, text: '🎡 Khu vui chơi' }, { x: 612, y: 1452, turn: 0, text: '🏖️ Bãi biển' },
     { x: 28, y: gates.left, turn: Math.PI / 2, text: '🍁 Rừng Phong' }, { x: 872, y: gates.right, turn: Math.PI / 2, text: '🎋 Rừng Trúc' },
   ];
   for (const entry of rail) group.add(gate(entry));
 
   const fishes = [0, 1, 2, 3].map(i => {
     const mesh = new THREE.Mesh(geometry['prop-fish'], plain);
-    mesh.scale.setScalar(1.5 - i * .2); group.add(mesh);
+    mesh.scale.setScalar(1.5 - i * .2); mesh.visible = false; group.add(mesh);
     return mesh;
   });
   scene.add(group);
-  const last = { x: 1e9, z: 1e9, tall: 0 }, air = new THREE.Color(sky.village), goal = new THREE.Color();
+  const last = { x: 1e9, z: 1e9 }, frustum = new THREE.Frustum(), lens = new THREE.Matrix4(), slack = 1.7;
+  const air = new THREE.Color(sky.village), goal = new THREE.Color();
   return {
     group,
-    update(delta, now, eye, still) {
-      const view = { x: eye.x, z: eye.z, wide: eye.distance * .42 * Math.max(1, eye.aspect) + 4.2, deep: eye.distance * .72 + 3.5, near: eye.distance * .3 + 5 };
-      if (Math.hypot(view.x - last.x, view.z - last.z) > 1.6 || Math.abs(view.wide - last.wide) > .8) {
+    update(delta, now, eye, still, camera) {
+      const view = { x: eye.x, z: eye.z, wide: eye.distance * .42 * Math.max(1, eye.aspect) + 4.2, deep: eye.distance * .72 + 3.5, near: eye.distance * .3 + 5, tilt: eye.tilt ?? 0, slack };
+      if (Math.hypot(view.x - last.x, view.z - last.z) > 1.6 || Math.abs(view.wide - last.wide) > .8 || Math.abs(view.tilt - last.tilt) > .06) {
         Object.assign(last, view);
+        view.frustum = frustum.setFromProjectionMatrix(lens.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
         for (const layer of layers) layer.refill(view);
       }
       const region = regionAt({ x: fromX(eye.x), y: fromZ(eye.z) });
       air.lerp(goal.set(sky[region]), 1 - Math.exp(-delta * 1.4));
-      scene.fog.color.copy(air); scene.background.copy(air);
+      scene.fog.color.copy(air); scene.background.copy(air); ocean.material.uniforms.uAir.value.copy(air);
+      ocean.visible = eye.z > 20;
       if (!still && drift[region] && Math.random() < delta * (region === 'maple' ? 9 : 5)) {
         const colors = drift[region], color = colors[Math.floor(Math.random() * colors.length)], x = eye.x + (Math.random() - .4) * 16, z = eye.z + (Math.random() - .6) * 10;
         if (region === 'mushroom') effects.add('puff', x, .3 + Math.random() * 1.6, z, { vx: (Math.random() - .5) * .3, vy: .16, vz: 0, life: 4, size: .5, color });
@@ -217,6 +325,8 @@ export function createWilds(library, scene, effects, { detail = 1 } = {}) {
         fish.position.set(toX(lake.x) + Math.cos(a) * lake.rx / unit * r, -.12, toZ(lake.y) + Math.sin(a) * lake.ry / unit * r);
         fish.rotation.y = -a;
       });
+      const lakeside = Math.abs(eye.x - toX(lake.x)) < 20;
+      for (const fish of fishes) fish.visible = lakeside;
     },
   };
 }

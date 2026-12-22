@@ -1,7 +1,7 @@
-import { barn, bounds, fields, gates, height, lake, loveHouse, pond, regionAt, regions, tables, trails, trees, width, woods } from './world.mjs';
+import { attractions, barn, bounds, fields, gates, height, inSea, island, lake, loveHouse, pier, pond, regionAt, regions, tables, track, trackPoint, trails, trees, width, woods } from './world.mjs';
 import { market } from './market.mjs';
 
-const treeColors = { pine: '#3f8a58', bamboo: '#7ab84e', maple: '#e4703a', shroom: '#e4574d', acacia: '#9ab14e', leafy: '#6fae4b' };
+const treeColors = { pine: '#3f8a58', bamboo: '#7ab84e', maple: '#e4703a', shroom: '#e4574d', acacia: '#9ab14e', leafy: '#6fae4b', palm: '#58b26a' };
 const span = { width: bounds.right - bounds.left, height: bounds.bottom - bounds.top };
 let land;
 
@@ -13,11 +13,14 @@ export function landPicture() {
   land.width = Math.round(span.width * scale); land.height = Math.round(span.height * scale);
   const ctx = land.getContext('2d');
   ctx.scale(scale, scale); ctx.translate(-bounds.left, -bounds.top);
-  const tile = 10;
+  const tile = 14;
   for (let y = bounds.top; y < bounds.bottom; y += tile) for (let x = bounds.left; x < bounds.right; x += tile) {
     ctx.fillStyle = regions[regionAt({ x: x + Math.sin(y / 130) * 46, y: y + Math.sin(x / 150) * 46 })].color;
     ctx.fillRect(x - 1, y - 1, tile + 2, tile + 2);
   }
+  for (let y = 1680; y < bounds.bottom; y += tile) for (let x = bounds.left; x < bounds.right; x += tile) if (inSea({ x, y })) { ctx.fillStyle = inSea({ x, y: y - 60 }) ? '#4fb6d6' : '#86d5e0'; ctx.fillRect(x - 1, y - 1, tile + 2, tile + 2); }
+  ctx.fillStyle = '#f6e3b0'; ctx.beginPath(); ctx.arc(island.x, island.y, island.r, 0, 7); ctx.fill();
+  ctx.fillStyle = '#b98350'; ctx.fillRect(pier.x - pier.half, pier.top, pier.half * 2, pier.bottom - pier.top);
   ctx.fillStyle = '#ffffff30';
   for (const { x, y, r } of Object.values(regions)) if (r) { ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); }
   ctx.lineCap = ctx.lineJoin = 'round';
@@ -26,6 +29,12 @@ export function landPicture() {
     ctx.strokeStyle = color; ctx.lineWidth = wide; ctx.beginPath();
     lane.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke();
   }
+  for (const [color, wide] of [['#c98f5e', track.half * 2 + 14], ['#e7b98a', track.half * 2], ['#fff6e2', 3]]) {
+    ctx.strokeStyle = color; ctx.lineWidth = wide; ctx.beginPath();
+    for (let i = 0; i <= 90; i++) { const { x, y } = trackPoint(i / 90 * Math.PI * 2); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); }
+    ctx.stroke();
+  }
+  for (const { yard: box } of Object.values(attractions)) if (box) { ctx.fillStyle = '#f7c6d4'; ctx.strokeStyle = '#d9637c'; ctx.lineWidth = 8; ctx.beginPath(); ctx.roundRect(box[0], box[1], box[2] - box[0], box[3] - box[1], 24); ctx.fill(); ctx.stroke(); }
   for (const water of [pond, lake]) { ctx.beginPath(); ctx.ellipse(water.x, water.y, water.rx, water.ry, 0, 0, 7); ctx.fillStyle = '#5cbdd3'; ctx.fill(); ctx.strokeStyle = '#efdca9'; ctx.lineWidth = 12; ctx.stroke(); }
   for (const { x, y } of fields) { ctx.fillStyle = '#b98350'; ctx.fillRect(x - 110, y - 78, 220, 156); ctx.fillStyle = '#8a5f41'; for (let i = 0; i < 6; i++) ctx.fillRect(x - 90 + i % 3 * 62, y - 56 + Math.floor(i / 3) * 62, 54, 46); }
   const dot = (x, y, color, r) => { ctx.fillStyle = '#2f553a55'; ctx.beginPath(); ctx.arc(x + 5, y + 7, r, 0, 7); ctx.fill(); ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.fillStyle = '#ffffff38'; ctx.beginPath(); ctx.arc(x - r * .25, y - r * .3, r * .5, 0, 7); ctx.fill(); };

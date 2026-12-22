@@ -77,9 +77,10 @@ for (const [name, spec] of Object.entries(species)) {
   const { parts, ...rest } = spec;
   pets[name] = { ...rest, paint: [...rest.paint, blush] };
 }
-for (const [name, { parts, cell }] of Object.entries(props)) {
-  store('prop-' + name, tint(polygonize(field(parts), bounds(parts, Math.max(.12, cell * 2.2)), cell), parts));
-}
+const sculpt = (parts, cell) => tint(polygonize(field(parts), bounds(parts, Math.max(.12, cell * 2.2)), cell), parts);
+for (const [name, { parts, cell }] of Object.entries(props)) store('prop-' + name, sculpt(parts, cell));
+// Lighter copies for everything that stands far from the camera or by the dozen.
+for (const [name, cell] of Object.entries({ trunk: .21, leafy: .32, pine: .32, maple: .32, sakura: .32, shroom: .26, acacia: .3, rock: .19, bush: .25 })) store('prop-' + name + '-far', sculpt(props[name].parts, cell));
 for (const [name, pieces] of Object.entries(beasts)) for (const [piece, parts] of Object.entries(pieces)) {
   const cell = piece === 'leg' ? .085 : name === 'elephant' || name === 'giraffe' || name === 'buffalo' || name === 'bear' ? .095 : .062;
   store('beast-' + name + '-' + piece, tint(polygonize(field(parts), bounds(parts, .2), cell), parts));

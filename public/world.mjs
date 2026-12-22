@@ -1,7 +1,9 @@
 export const width = 900;
 export const height = 560;
 /** The whole land. The village garden keeps its own 900 × 560 square in the middle. */
-export const bounds = { left: -1100, right: 2000, top: -800, bottom: 1400 };
+export const bounds = { left: -1100, right: 3320, top: -800, bottom: 2350 };
+/** The land before the park and the beach were added. Its trees keep their old places. */
+const heartland = { left: -1100, right: 2000, top: -800, bottom: 1400 };
 /** Openings in the village fence. `at` runs along the side. */
 export const gates = { left: 348, right: 350, top: 680, bottom: 590 };
 const gateHalf = 38, fence = 28;
@@ -67,6 +69,13 @@ const bends = [
   [[590, 500], [590, 660], [590, 1180]], [[590, 1180], [240, 1195], [-190, 1090], [-560, 1040]], [[590, 1180], [980, 1130], [1300, 1040], [1520, 960]],
   [[60, 348], [-120, 350], [-330, 240], [-560, 20]], [[-330, 240], [-370, 470], [-480, 660], [-560, 860], [-560, 1040]],
   [[520, -460], [180, -400], [-220, -210], [-560, 20]],
+  // To the park and around it.
+  [[1520, 960], [1760, 900], [1930, 640], [2080, 400], [2250, 290]], [[1450, -270], [1700, -230], [1900, 60], [2080, 240], [2250, 290]],
+  [[2250, 290], [2420, 215], [2720, 195], [3000, 215], [3200, 330], [3250, 500], [3160, 610], [3060, 610]],
+  [[2250, 290], [2300, 470], [2330, 640], [2520, 665], [2480, 800], [2480, 940], [2680, 962], [3000, 950], [3010, 760], [3060, 610]],
+  // To the beach.
+  [[590, 1180], [600, 1320], [620, 1480], [640, 1660]], [[1520, 960], [1560, 1240], [1450, 1480], [1320, 1580]],
+  [[-560, 1040], [-470, 1300], [-300, 1500], [0, 1590]], [[2330, 640], [2150, 860], [2050, 1150], [2010, 1480]],
 ];
 /** Rounds every corner twice, keeping both ends. */
 const rounded = line => [0, 1].reduce(points => [points[0], ...points.slice(1).flatMap(([x, y], i) => {
@@ -74,10 +83,15 @@ const rounded = line => [0, 1].reduce(points => [points[0], ...points.slice(1).f
   return [[px * .75 + x * .25, py * .75 + y * .25], [px * .25 + x * .75, py * .25 + y * .75]];
 }), points.at(-1)], line);
 export const trails = bends.map(rounded);
-const paces = trails.flatMap(line => line.slice(1).map((point, i) => [line[i], point]));
-export function trailDistance(x, y) {
-  let best = Infinity;
-  for (const [from, to] of paces) best = Math.min(best, segmentDistance(x, y, from, to));
+const lanes = trails.map(line => ({ steps: line.slice(1).map((point, i) => [line[i], point]),
+  left: Math.min(...line.map(([x]) => x)), right: Math.max(...line.map(([x]) => x)), top: Math.min(...line.map(([, y]) => y)), bottom: Math.max(...line.map(([, y]) => y)) }));
+/** Distance to the nearest trail. Callers that only care about the first `limit` steps get their answer sooner. */
+export function trailDistance(x, y, limit = Infinity) {
+  let best = limit;
+  for (const { steps, left, right, top, bottom } of lanes) {
+    if (Math.max(left - x, x - right, top - y, y - bottom) >= best) continue;
+    for (const [from, to] of steps) best = Math.min(best, segmentDistance(x, y, from, to));
+  }
   return best;
 }
 
@@ -85,6 +99,48 @@ export function trailDistance(x, y) {
 export const fields = [[170, 730], [420, 730], [800, 730], [170, 950], [420, 950], [800, 950]].map(([x, y]) => ({ x, y }));
 export const bedOf = (field, index) => ({ x: fields[field].x + (index % 3 - 1) * 62, y: fields[field].y + (index < 3 ? -31 : 31) });
 export const barn = { x: 860, y: 1230 };
+
+/** The sea starts south of this line. The painted land uses the same two waves. */
+export const coast = { base: 1740, waves: [[28, 230], [9, 97]] };
+export const shoreline = x => coast.base + coast.waves.reduce((sum, [high, long]) => sum + Math.sin(x / long) * high, 0);
+export const beachTop = 1430;
+export const island = { x: 1240, y: 2110, r: 120 };
+export const pier = { x: 640, half: 30, top: 1640, bottom: 1905 };
+const onPier = ({ x, y }) => Math.abs(x - pier.x) < pier.half && y > pier.top && y < pier.bottom;
+export function inSea(point) {
+  return point.y > coast.base - 40 && point.y > shoreline(point.x) && !onPier(point) && Math.hypot(point.x - island.x, point.y - island.y) > island.r;
+}
+/** Boats float on open water and stop at the sand, the island and the pier. */
+export function canSail(x, y) {
+  return x > bounds.left + 30 && x < bounds.right - 30 && y < bounds.bottom - 30 && y > shoreline(x) + 20 &&
+    Math.hypot(x - island.x, y - island.y) > island.r + 16 && !(Math.abs(x - pier.x) < pier.half + 20 && y < pier.bottom + 18);
+}
+
+/** Park attractions. (x, y) is the spot where people queue, `yard` the fenced ground nobody walks on. */
+export const attractions = {
+  coaster: { label: 'Tàu siêu tốc', icon: '🎢', x: 2720, y: 165, yard: [2340, -250, 3100, 110] },
+  archery: { label: 'Bắn cung', icon: '🎯', x: 2520, y: 640, yard: [2400, 300, 2640, 585] },
+  toss: { label: 'Ném vòng', icon: '⭕', x: 2190, y: 545, yard: [2130, 440, 2250, 490] },
+  wheel: { label: 'Vòng quay', icon: '🎡', x: 3060, y: 575, yard: [2970, 450, 3150, 510] },
+  karts: { label: 'Xe điện đụng', icon: '🚗', x: 2505, y: 800, yard: [2540, 690, 2940, 910] },
+  race: { label: 'Đua xe đạp', icon: '🚴', x: 2680, y: 965 },
+};
+export const nearRide = (point, id) => Math.hypot(point.x - attractions[id].x, point.y - attractions[id].y) <= 95;
+const yards = Object.values(attractions).flatMap(({ yard }) => yard ? [yard] : []);
+/** Centre of the bicycle track. It wiggles, so `trackPoint` is the only place that knows its shape. */
+export const track = { x: 2680, y: 1200, rx: 500, ry: 158, half: 46 };
+export function trackPoint(turn) {
+  const wide = 1 + Math.sin(turn * 3) * .045, tall = 1 + Math.cos(turn * 4) * .07;
+  return { x: track.x + Math.sin(turn) * track.rx * wide, y: track.y - Math.cos(turn) * track.ry * tall };
+}
+const trackLine = Array.from({ length: 160 }, (_, i) => ({ turn: i / 160 * Math.PI * 2, ...trackPoint(i / 160 * Math.PI * 2) }));
+/** Where a point is along the track: `turn` runs from 0 to 2π, `off` is the distance from the middle of the lane. */
+export function onTrack({ x, y }) {
+  let best = trackLine[0], off = Infinity;
+  for (const spot of trackLine) { const gap = Math.hypot(spot.x - x, spot.y - y); if (gap < off) { off = gap; best = spot; } }
+  return { turn: best.turn, off };
+}
+const inTrack = (x, y) => Math.hypot((x - track.x) / (track.rx + 90), (y - track.y) / (track.ry + 80)) < 1;
 
 /** The places to explore. Each forest has a clearing (x, y, r) where its big animals live. */
 export const regions = {
@@ -95,9 +151,13 @@ export const regions = {
   savanna: { label: 'Đồng Voi', icon: '🐘', x: 1520, y: 960, r: 270, color: '#e3cd7c', tree: 'acacia' },
   mushroom: { label: 'Rừng Nấm', icon: '🍄', x: -560, y: 1040, r: 190, color: '#8fc3a0', tree: 'shroom' },
   maple: { label: 'Rừng Phong', icon: '🍁', x: -560, y: 20, r: 200, color: '#dfb56c', tree: 'maple' },
+  park: { label: 'Khu vui chơi', icon: '🎡', x: 2250, y: 290, color: '#b9dd8c', tree: 'leafy' },
+  beach: { label: 'Bãi biển', icon: '🏖️', x: 640, y: 1560, color: '#f3e0ae', tree: 'palm' },
 };
 export function regionAt({ x, y }) {
   if (x > -40 && x < width + 40 && y > -40 && y < height + 40) return 'village';
+  if (y > beachTop) return 'beach';
+  if (x > 2040) return 'park';
   if (x < 0) return y > 700 ? 'mushroom' : 'maple';
   if (x > 1000) return y > 480 ? 'savanna' : 'bamboo';
   if (y < 300) return 'pine';
@@ -116,7 +176,7 @@ export function seeded(seed) {
 /** Forest trees: a jittered grid that leaves trails, clearings, water, fields and the village free. */
 export const woods = (() => {
   const next = seeded(77), list = [];
-  for (let gy = bounds.top + 40; gy < bounds.bottom - 20; gy += 86) for (let gx = bounds.left + 40; gx < bounds.right - 20; gx += 90) {
+  for (let gy = heartland.top + 40; gy < heartland.bottom - 20; gy += 86) for (let gx = heartland.left + 40; gx < heartland.right - 20; gx += 90) {
     const x = Math.round(gx + (next() - .5) * 52), y = Math.round(gy + (next() - .5) * 50), chance = next(), size = .85 + next() * .4, turn = next() * 6.28;
     const kind = regionAt({ x, y }), { tree } = regions[kind];
     if (x > -70 && x < width + 70 && y > -70 && y < height + 70) continue;
@@ -124,6 +184,20 @@ export const woods = (() => {
     if (trailDistance(x, y) < 52 || waterDistance(lake, { x, y }) < 1.3 || Math.abs(x - barn.x) < 190 && y > barn.y - 110) continue;
     if (Object.values(regions).some(region => region.r && Math.hypot(x - region.x, y - region.y) < region.r + 20)) continue;
     list.push({ x, y, size, turn, kind: tree ?? 'leafy' });
+  }
+  const more = seeded(78);
+  for (let gy = bounds.top + 40; gy < beachTop - 20; gy += 88) for (let gx = heartland.right + 20; gx < bounds.right - 20; gx += 92) {
+    const x = Math.round(gx + (more() - .5) * 50), y = Math.round(gy + (more() - .5) * 46), chance = more(), size = .8 + more() * .35, turn = more() * 6.28;
+    // Dense along the edges of the park, a few shade trees inside it.
+    const edge = y < -330 || x > 3270 || x < 2110;
+    if (chance > (edge ? .7 : .3) || trailDistance(x, y, 60) < 52 || inTrack(x, y) || y > beachTop - 40) continue;
+    if (yards.some(([left, top, right, bottom]) => x > left - 46 && x < right + 46 && y > top - 46 && y < bottom + 70)) continue;
+    list.push({ x, y, size, turn, kind: 'leafy' });
+  }
+  for (let gx = bounds.left + 60; gx < bounds.right - 60; gx += 135) {
+    const x = Math.round(gx + (more() - .5) * 90), y = Math.round(1475 + more() * 150), size = .85 + more() * .35, turn = more() * 6.28;
+    if (more() > .72 || trailDistance(x, y, 60) < 52 || Math.abs(x - 330) < 190) continue;
+    list.push({ x, y, size, turn, kind: 'palm' });
   }
   return list;
 })();
@@ -154,6 +228,7 @@ function hitsFence(x, y) {
 export function canMove(x, y) {
   if (x < bounds.left + radius || x > bounds.right - radius || y < bounds.top + radius || y > bounds.bottom - radius) return false;
   if (hitsFence(x, y)) return false;
+  if (x > heartland.right) for (const [left, top, right, bottom] of yards) if (x > left - radius && x < right + radius && y > top - radius && y < bottom + radius) return false;
   for (const water of ponds) if (((x - water.x) / (water.rx + radius)) ** 2 + ((y - water.y) / (water.ry + radius)) ** 2 < 1) return false;
   if (x < 0 || x > width || y < 0 || y > height) return !hitsWood(x, y) && !(Math.abs(x - barn.x) < 66 + radius && Math.abs(y - barn.y) < 46 + radius);
   if (Math.abs(x - loveHouse.x) < 55 + radius && y > loveHouse.y - 55 - radius && y < loveHouse.y + 36 + radius) return false;
@@ -178,12 +253,21 @@ export function openPosition(preferred, actors) {
   throw new Error('No free position in the garden.');
 }
 
-export function move(point, x, y, seconds) {
-  const length = Math.max(1, Math.hypot(x, y));
-  const nextX = point.x + x / length * speed * seconds;
-  const nextY = point.y + y / length * speed * seconds;
-  const resultX = canMove(nextX, point.y) ? nextX : point.x;
-  return { x: resultX, y: canMove(resultX, nextY) ? nextY : point.y };
+/** How fast each way of getting about is, compared with walking. */
+export const paces = { swim: .62, bike: 1.8, boat: 1.45 };
+/** ride: nothing on foot, 'boat', or anything else for a bicycle. A bicycle is put away in the water. */
+export const paceAt = (point, ride) => ride === 'boat' ? paces.boat : inSea(point) ? paces.swim : ride ? paces.bike : 1;
+
+/** Shifts a point as far as the ground allows, sliding along whatever is in the way. */
+export function slide(point, dx, dy, ride) {
+  const free = ride === 'boat' ? canSail : canMove, nextX = point.x + dx, nextY = point.y + dy;
+  const resultX = free(nextX, point.y) ? nextX : point.x;
+  return { x: resultX, y: free(resultX, nextY) ? nextY : point.y };
+}
+
+export function move(point, x, y, seconds, ride, boost = 1) {
+  const far = speed * seconds * paceAt(point, ride) * boost / Math.max(1, Math.hypot(x, y));
+  return slide(point, x * far, y * far, ride);
 }
 
 export function nearby(point, table) {

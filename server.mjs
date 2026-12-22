@@ -15,6 +15,8 @@ import { createGarden, gardenActors, gardenView, sellChild, startPoop, takeOffli
 
 import { explore, farmView, meetBeast, pickUp, sellGoods, tend } from './farming.mjs';
 import { goodsCount } from './public/farm.mjs';
+import { carry, dropPassenger, hopOff, rideEvent } from './riding.mjs';
+import { isAway } from './whereabouts.mjs';
 import { accounts, diceRound, diceView, fundRound, rollDice, settleRound, wager, wear } from './economy.mjs';
 import { requiredCoins, spendable, market, nearMarket, wardrobe } from './public/market.mjs';
 const assetDirectory = new URL('./public/', import.meta.url);
@@ -29,6 +31,8 @@ const assets = new Map([
   ['/sound.mjs', ['sound.mjs', 'text/javascript; charset=utf-8']],
   ['/map.mjs', ['map.mjs', 'text/javascript; charset=utf-8']],
   ['/route.mjs', ['route.mjs', 'text/javascript; charset=utf-8']],
+  ['/bikes.mjs', ['bikes.mjs', 'text/javascript; charset=utf-8']],
+  ['/extras.mjs', ['extras.mjs', 'text/javascript; charset=utf-8']],
   ['/market.mjs', ['market.mjs', 'text/javascript; charset=utf-8']],
   ['/art.mjs', ['art.mjs', 'text/javascript; charset=utf-8']],
   ['/world.mjs', ['world.mjs', 'text/javascript; charset=utf-8']],
@@ -77,8 +81,8 @@ const send = (socket, event) => {
 function walk(player, now) {
   const seconds = Math.min(100, now - (player.walkedAt ?? now)) / 1000;
   player.walkedAt = now;
-  if (now - player.input.at >= 250 || !(player.input.x || player.input.y)) return false;
-  Object.assign(player, move(player, player.input.x, player.input.y, seconds));
+  if (player.behind || now - player.input.at >= 250 || !(player.input.x || player.input.y)) return false;
+  Object.assign(player, move(player, player.input.x, player.input.y, seconds, player.ride));
   return true;
 }
 
@@ -124,9 +128,9 @@ export function createGameServer({ lotoInterval = 4000, reconnectMs = 60000, bot
     wsServer.handleUpgrade(request, socket, head, client => wsServer.emit('connection', client));
   });
 
-  const roster = room => [...room.players.values()].map(({ id, name, animal, x, y, input, facing, socket, castAt, fishCount, objectCount, wallet, carryingBucket }) =>
+  const roster = room => [...room.players.values()].map(({ id, name, animal, x, y, input, facing, socket, castAt, fishCount, objectCount, wallet, carryingBucket, ride, behind }) =>
     ({ id, name, animal, x, y, push: input.x || input.y ? { x: input.x, y: input.y } : undefined, sequence: input.sequence, facing, online: !!socket,
-      outfit: wallet.outfit, carrying: wallet.hand?.icon ?? (carryingBucket ? '🪣' : goodsCount(wallet) ? '🧺' : null), fishing: Boolean(castAt), fishCount, objectCount }));
+      outfit: wallet.outfit, carrying: wallet.hand?.icon ?? (carryingBucket ? '🪣' : goodsCount(wallet) ? '🧺' : null), fishing: Boolean(castAt), fishCount, objectCount, ride: ride || undefined, behind: behind || undefined }));
   const broadcast = (room, event) => {
     for (const player of room.players.values()) send(player.socket, event);
   };
@@ -303,6 +307,7 @@ export function createGameServer({ lotoInterval = 4000, reconnectMs = 60000, bot
 
   function removePlayer(room, player) {
     stopVoice(room, player);
+    dropPassenger(room, player);
     takeOffline(room.garden, player.id, room.players);
     player.poopAt = 0;
     room.players.delete(player.id);
@@ -342,6 +347,7 @@ export function createGameServer({ lotoInterval = 4000, reconnectMs = 60000, bot
       }
       player.castAt = 0;
       player.input = { ...player.input, x: 0, y: 0 };
+      dropPassenger(room, player);
       room.dirty = true;
       table.seats.add(player.id);
       notifyTables(room);
@@ -456,6 +462,18 @@ export function createGameServer({ lotoInterval = 4000, reconnectMs = 60000, bot
         }
         return;
       }
+      if (player.behind && !['bike', 'chat', 'emoji', 'prank', 'input'].includes(message.type)) return error(socket, 'Xuống xe trước nhé.');
+      if (message.type === 'bike') {
+        if (message.mode !== 'refuse' && isAway(room, player)) return error(socket, 'Ra vườn trước nhé.');
+        if (player.gestureUntil > now) return error(socket, 'Chờ bạn thú thực hiện xong hành động.');
+        const result = rideEvent(room, player, message, now);
+        if (result.problem) return error(socket, result.problem);
+        if (result.save) { bank.save(); walletUpdate(player); }
+        if (result.invite) send(result.invite.socket, { type: 'bike-invite', from: player.id, name: player.name, until: result.invite.invite.until });
+        if (result.notice) send(socket, { type: 'notice', message: result.notice });
+        room.dirty = true;
+        return;
+      }
       if (message.type === 'house' || message.type === 'poop') {
         if (Object.values(room.tables).some(table => table.seats.has(player.id))) {
           return error(socket, 'Rời bàn trước nhé.');
@@ -463,6 +481,7 @@ export function createGameServer({ lotoInterval = 4000, reconnectMs = 60000, bot
         if (message.type === 'house') {
           const problem = visitHouse(room.garden, player, now, gardenActors(room.garden, room.players));
           if (problem) return error(socket, problem);
+          dropPassenger(room, player);
         } else {
           if (room.garden.visitors.includes(player.id) || !startPoop(player, now)) {
             return error(socket, 'Chờ bạn thú thực hiện xong hành động.');
@@ -476,6 +495,7 @@ export function createGameServer({ lotoInterval = 4000, reconnectMs = 60000, bot
         const target = room.players.get(message.target);
         if (!target?.socket || target === player || typeof message.action !== 'string' ||
           !Object.hasOwn(closeActions, message.action)) return error(socket, 'Hành động này không hợp lệ.');
+        if (target.behind) return error(socket, 'Bạn này đang ngồi sau xe.');
         if (!inGestureRange(player, target)) return error(socket, 'Bạn cần lại gần nhân vật kia.');
         if (room.garden.visitors.includes(player.id) || room.garden.visitors.includes(target.id)) {
           return error(socket, 'Bạn thú đang ở trong nhà.');
@@ -605,7 +625,7 @@ export function createGameServer({ lotoInterval = 4000, reconnectMs = 60000, bot
         return;
       }
       if (message.type === 'input') {
-        if (player.gestureUntil > now || room.garden.visitors.includes(player.id) || Object.values(room.tables).some(t => t.seats.has(player.id))) return;
+        if (player.behind || player.gestureUntil > now || room.garden.visitors.includes(player.id) || Object.values(room.tables).some(t => t.seats.has(player.id))) return;
         if ((message.x || message.y) && player.input.at && now - player.input.at < 15) return;
         if (![message.x, message.y].every(value => Number.isFinite(value) && Math.abs(value) <= 1) ||
           !Number.isSafeInteger(message.sequence) || message.sequence <= player.input.sequence) return;
@@ -647,6 +667,8 @@ export function createGameServer({ lotoInterval = 4000, reconnectMs = 60000, bot
       if (player?.socket !== socket) return;
       player.socket = null;
       stopVoice(room, player);
+      dropPassenger(room, player);
+      if (player.behind) hopOff(room, player);
       takeOffline(room.garden, player.id, room.players);
       player.poopAt = 0;
       player.castAt = 0;
@@ -685,6 +707,7 @@ export function createGameServer({ lotoInterval = 4000, reconnectMs = 60000, bot
           room.dirty = true;
         }
       }
+      carry(room);
       const dice = room.tables.baucua;
       if (dice.game) {
         if (dice.game.phase === 'result' && now >= dice.game.deadline) {
@@ -730,7 +753,7 @@ export function createGameServer({ lotoInterval = 4000, reconnectMs = 60000, bot
 
   const stopTimers = () => { clearInterval(timer); clearInterval(heartbeat); };
   server.on('close', stopTimers);
-  return { server, close: () => {
+  return { server, rooms, close: () => {
     stopTimers();
     for (const client of wsServer.clients) client.terminate();
     wsServer.close();

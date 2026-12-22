@@ -39,6 +39,12 @@ export const songs = {
   maple: { bpm: 112, style: 'bounce', lead: 'accordion', second: 'bell', chords: 'D A Bm G D A G D  G D A Bm G D A D',
     tune: 'F#5 - A5 F#5 D5 . F#5 . | E5 - C#5 - A4 - . . | D5 F#5 B5 F#5 D5 . B4 . | G5 - F#5 E5 D5 - . . | A5 - F#5 - D5 . F#5 A5 | C#6 - A5 - E5 - . . | B5 A5 G5 F#5 E5 D5 B4 . | D5 - F#5 - D5 - . . |' +
       'B5 - G5 B5 D6 - B5 . | A5 - F#5 - D5 - . . | E5 G5 - E5 C#5 . E5 . | F#5 - D5 - B4 - . . | G5 B5 - G5 D5 . G5 . | F#5 A5 - F#5 D5 . F#5 . | E5 F#5 G5 E5 C#5 D5 E5 C#5 | D5 - A5 - D5 - . .' },
+  park: { bpm: 138, style: 'swing', lead: 'accordion', second: 'whistle', chords: 'C G C F C G G C  F C G C F C G C',
+    tune: 'G4 C5 E5 G5 - E5 C5 . | D5 G5 B4 D5 - B4 G4 . | C5 E5 G5 C6 - G5 E5 . | A5 - F5 - C5 - . . | G5 E5 C5 E5 G5 . E5 . | F5 D5 B4 D5 F5 . D5 . | G5 A5 G5 F5 E5 D5 B4 D5 | C5 - G4 - C5 - . . |' +
+      'A5 . A5 C6 A5 . F5 . | G5 . G5 C6 G5 . E5 . | D5 E5 F5 D5 G5 . F5 . | E5 - G5 - C5 - . . | A5 C6 A5 F5 A5 C6 A5 . | G5 C6 G5 E5 G5 C6 G5 . | F5 E5 D5 B4 G4 B4 D5 F5 | E5 - D5 - C5 - . .' },
+  beach: { bpm: 96, style: 'drums', lead: 'marimba', second: 'flute', chords: 'C Am F G C Am Dm G  F G C Am F G C C',
+    tune: 'E5 - . G5 . E5 C5 . | C5 - . E5 . C5 A4 . | A4 . C5 F5 - . E5 D5 | D5 - B4 . G4 - . . | E5 - . G5 . A5 G5 . | E5 - . C5 . A4 C5 . | D5 . F5 A5 - . G5 F5 | G5 - D5 . B4 - . . |' +
+      'A5 - . C6 . A5 F5 . | B5 - . A5 G5 - D5 . | G5 . E5 C5 - . E5 G5 | A5 - E5 . C5 - . . | F5 . A5 C6 - . A5 F5 | G5 . B5 D6 - . B5 G5 | C6 - G5 . E5 . C5 . | C5 - - - . . . .' },
   table: { bpm: 132, style: 'swing', lead: 'marimba', second: 'whistle', chords: 'C Am Dm G C Am Dm G  F F C A Dm G C G',
     tune: 'E5 . G5 A5 . G5 E5 . | C5 . E5 G5 . E5 C5 . | D5 . F5 A5 . F5 D5 . | B4 . D5 G5 . . . . | E5 G5 . C6 . A5 G5 . | E5 . C5 E5 . A5 . . | F5 A5 . G5 F5 . D5 . | G5 . F5 D5 . B4 . . |' +
       'A5 . C6 A5 . F5 A5 . | A5 G5 F5 . C5 . . . | G5 . C6 G5 . E5 G5 . | C#5 E5 A5 . . G5 . . | F5 . A5 F5 . D5 F5 . | B4 D5 F5 . G5 . . . | E5 . C5 . G4 . C5 . | C5 - . . G4 . B4 .' },
@@ -185,6 +191,7 @@ export function createSynth(ctx, output = ctx.destination) {
     toss: v => noise({ from: 500, to: 2600, length: .22, volume: .3 * v, q: 1.6 }),
     splat: v => { noise({ from: 900, to: 180, length: .2, volume: .3 * v, q: .8, type: 'lowpass' }); tone({ from: 260, to: 70, length: .18, volume: .24 * v }); },
     bonk: v => { tone({ from: 720, to: 170, length: .16, volume: .28 * v }); voices.marimba(ctx.currentTime, 520, .1, .5 * v, fx); },
+    bell: v => { for (const late of [0, .14]) { voices.bell(ctx.currentTime + late, 2093, .2, .3 * v, fx); voices.bell(ctx.currentTime + late, 2637, .2, .16 * v, fx); } },
     hug: v => { tone({ from: 440, to: 620, length: .3, volume: .1 * v, wobble: 16 }); melody(['E5', 'G5', 'B5'], .1, .2, .24 * v); },
     poop: v => { for (let i = 0; i < 6; i++) tone({ at: ctx.currentTime + i * .055, from: some(85, 125), to: some(60, 85), length: .075, volume: .2 * v, type: 'sawtooth', filter: { from: 640, q: 3 } }); tone({ at: ctx.currentTime + .75, from: 620, to: 260, length: .12, volume: .16 * v }); },
     door: v => { tone({ from: 190, to: 150, length: .12, volume: .22 * v }); voices.bell(ctx.currentTime + .1, 1319, .3, .3 * v, fx); voices.bell(ctx.currentTime + .24, 1047, .3, .3 * v, fx); },

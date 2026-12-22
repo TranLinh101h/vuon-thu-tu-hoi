@@ -5,10 +5,11 @@ import { drawMini, drawWhole, landmarks, landPicture } from './map.mjs';
 import { createSound } from './sound.mjs';
 import { createPrediction, createTimeline, createTrack } from './motion.mjs';
 import { straighten, walkRoute } from './route.mjs';
+import { createExtras } from './extras.mjs';
 import { closeGesturePose, createTableScene, drawAnimal, drawGardenMotion, drawFace, drawMarket, drawChatBubble, drawCloseGesture, drawFishing, drawLoveHouse, loadIllustrations, makeBackground,
   seatPositions, stageHeight, stageWidth } from './art.mjs';
 import { bedOf, botAnimals, bounds, canFish, closeActions, gardenActions, height, inGestureRange, loveHouse, move, nearby,
-  fields, nearHouse, pondDistance, poopDuration, regionAt, regions, roomCapacity, speed, tables, width } from './world.mjs';
+  fields, nearHouse, paceAt, pondDistance, poopDuration, regionAt, regions, roomCapacity, speed, tables, width } from './world.mjs';
 
 const element = id => document.getElementById(id);
 let canvas = element('garden');
@@ -294,6 +295,7 @@ function reset(message, clearRoom = false) {
   childSprites.clear();
   timeline.clear();
   view?.clear();
+  extras.reset();
   marketThrowUntil = 0;
   reactions.clear();
   speech.clear();
@@ -473,6 +475,7 @@ function receive(event) {
         setStatus(rtt + ' ms');
       }
       break;
+    default: extras.receive(event);
   }
 }
 
@@ -518,7 +521,7 @@ function updateRoster(players, time) {
       const settled = !player.push && player.sequence >= sequence && !lastMovement.x && !lastMovement.y;
       sequence = Math.max(sequence, player.sequence);
       self ??= createPrediction(player);
-      self.confirm(player, settled);
+      self.confirm(player, settled, paceAt(player, player.ride));
       self.confirmed = player;
       element('fish-counter').textContent = '🎣 ' + player.fishCount + ' cá · ' + player.objectCount + ' đồ vật';
     } else if (sprites.has(player.id)) sprites.get(player.id).add(player, time);
@@ -1066,17 +1069,18 @@ function drawCloset() {
   const options=element('closet-items'), tabs=element('closet-tabs');
   options.replaceChildren();tabs.replaceChildren();
   element('closet-coins').textContent=wallet.coins+' xu Meo Meo';
-  for (const [id,name] of Object.entries(slots)) {
+  for (const [id,name] of [...Object.entries(slots), ['bikes', '🚲 Xe đạp']]) {
     const t=button(name,()=>{closetSlot=id;previewItem=null;drawCloset();});
     t.setAttribute('aria-pressed',String(closetSlot===id));tabs.append(t);
   }
   const outfit={...wallet.outfit};
-  if (previewItem) outfit[closetSlot]=previewItem;
+  if (previewItem && slots[closetSlot]) outfit[closetSlot]=previewItem;
   mirrorOutfit=outfit;
   if (!view) {
     const mirror=element('mirror').getContext('2d');mirror.clearRect(0,0,220,220);
     drawAnimal(mirror,110,182,self?.confirmed?.animal ?? selectedAnimal(),1,3,0,outfit);
   }
+  if (closetSlot === 'bikes') options.append(...extras.bikeRows());
   for (const [id,item] of Object.entries(wardrobe).filter(([,item])=>item.slot===closetSlot)) {
     const owned=wallet.owned.includes(id), worn=wallet.outfit[item.slot]===id;
     const row=node('div','','closet-row'+(worn?' worn':'')+(previewItem===id?' trying':''));
@@ -1136,7 +1140,7 @@ function startTrip(destination, reach, arrival) {
   const path = straighten(self.confirmed, steps);
   let length = 0, last = self.confirmed;
   for (const point of path) { length += Math.hypot(point.x - last.x, point.y - last.y); last = point; }
-  route={path, destination, distance, reach, arrival, deadline:performance.now()+6000+length/speed*1500};
+  route={path, destination, distance, reach, arrival, deadline:performance.now()+6000+length/speed*1500/Math.min(1, paceAt(self.confirmed, self.confirmed.ride))};
 }
 /** Server clock as drawn on screen. Wild animals and plants follow it. */
 const serverTime = now => identity ? timeline.at(now) : Date.now();
@@ -1227,9 +1231,14 @@ function lookAround(now, active) {
   }
   label('beast-action', beastInReach && '🤚 Vuốt ve ' + beastInReach.icon + ' ' + beastInReach.label);
   label('beast-feed', beastInReach && wallet.goods[beastInReach.likes] > 0 && 'Cho ăn ' + goods[beastInReach.likes].icon);
+  extras.look(time, active);
   const count = active && goodsCount(wallet);
   label('sell-goods', count > 0 && (nearMarket(own) ? '🧺 Bán ' + count + ' món · ' + goodsValue(wallet) + ' xu' : ['farm', 'village'].includes(region) && (route?.destination === market ? 'Đang đi đến quầy…' : '🧺 Đem đi bán · ' + goodsValue(wallet) + ' xu')));
 }
+
+const extras = createExtras({ element, node, button, send, toast, sound, startTrip, stopMovement, state: {
+  get identity() { return identity; }, get self() { return self; }, get roster() { return roster; }, get wallet() { return wallet; },
+  get region() { return region; }, get targetId() { return targetId; }, get garden() { return garden; }, closeTarget } });
 
 let heading = 0, mapDrawnAt = 0;
 const mapState = () => {
@@ -1331,7 +1340,8 @@ function stopMovement() {
 
 function resetJoystick() {
   Object.assign(touch, { pointer: null, x: 0, y: 0 });
-  element('joystick-thumb').style.transform = '';
+  element('joystick-thumb').style.transform = element('walk-pad').style.transform = '';
+  element('walk-pad').classList.remove('held');
 }
 
 function resizeScene() {
@@ -1475,10 +1485,18 @@ function placePlayers(now, seconds, input) {
     active.push({ action: event.action, id: event.id, target: event.target, pose, elapsed });
   }
   const before = self && { x: self.x, y: self.y };
-  if (self?.confirmed) self.advance(input, seconds, now);
-  const time = timeline.at(now);
+  const time = timeline.at(now), driver = self?.confirmed?.behind && sprites.get(self.confirmed.behind);
+  // On the back seat the driver decides where to go.
+  if (driver) Object.assign(self, (({ x, y }) => ({ x, y }))(driver.sample(time)));
+  else if (self?.confirmed) self.advance(input, seconds, now, self.confirmed.ride, self.confirmed.boost);
   const players = roster.filter(player => !garden.visitors.includes(player.id)).map(player => {
     if (poses.has(player.id)) return { ...player, ...poses.get(player.id), vx: 0, vy: 0, speed: 0 };
+    if (player.behind) {
+      const lead = roster.find(({ id }) => id === player.behind);
+      if (player.behind === identity && self) return { ...player, x: self.x, y: self.y, vx: input.x, vy: input.y, speed: Math.hypot(input.x, input.y), moving: false };
+      const spot = sprites.get(player.behind)?.sample(time);
+      return spot ? { ...player, ...spot, facing: lead?.facing ?? player.facing, moving: false } : player;
+    }
     if (player.id === identity && self) {
       const walked = seconds ? Math.hypot(self.x - before.x, self.y - before.y) / seconds / speed : 0;
       const pace = Math.hypot(input.x, input.y);
@@ -1663,6 +1681,7 @@ new ResizeObserver(() => view?.resize()).observe(element('table-stage'));
 touchLayout.addEventListener('change', updateTouchControls);
 function clickGarden(event) {
   if (!connected || dialog.open) return;
+  if (stick.dragged) { stick.dragged = false; return; }
   const rect = canvas.getBoundingClientRect();
   const viewX = event.clientX - rect.left;
   const viewY = event.clientY - rect.top;
@@ -1795,32 +1814,64 @@ element('table-emoji-toggle').addEventListener('click', () => {
   closeTableTarget();
   toggleTableEmoji(element('table-emojis').hidden);
 });
-const pad = element('joystick');
+// The stick rests in the corner. Touching anywhere on the left half of the garden brings it under the thumb.
+const pad = element('joystick'), stick = { x: 0, y: 0, reach: 40, dragged: false, waiting: null };
+const stickRest = () => {
+  element('walk-pad').style.transform = '';
+  const { left, top, width: wide, height: tall } = pad.getBoundingClientRect();
+  return { x: left + wide / 2, y: top + tall / 2, reach: wide * .3 };
+};
 function updateJoystick(event) {
   if (touch.pointer !== event.pointerId) return;
-  const rect = pad.getBoundingClientRect();
-  const x = event.clientX - rect.left - rect.width / 2;
-  const y = event.clientY - rect.top - rect.height / 2;
-  const length = Math.hypot(x, y);
-  const reach = rect.width * .27, rest = rect.width * .07;
-  const scale = Math.min(1, reach / (length || 1));
-  // Full speed in any direction near the rim, a slow stroll close to the centre.
-  const power = length < rest ? 0 : Math.min(1, .35 + .65 * (length - rest) / (reach - rest));
-  touch.x = length ? x / length * power : 0;
-  touch.y = length ? y / length * power : 0;
-  element('joystick-thumb').style.transform = 'translate(' + x * scale + 'px,' + y * scale + 'px)';
+  let x = event.clientX - stick.x, y = event.clientY - stick.y;
+  const { reach } = stick, far = Math.hypot(x, y);
+  if (far > reach) {
+    // The base follows a thumb that slides too far, so turning back always answers at once.
+    x *= reach / far; y *= reach / far;
+    stick.x = event.clientX - x; stick.y = event.clientY - y;
+    element('walk-pad').style.transform = 'translate(' + (stick.x - stick.home.x) + 'px,' + (stick.y - stick.home.y) + 'px)';
+  }
+  const pull = Math.hypot(x, y), rest = reach * .14;
+  // Full speed from two thirds of the way in any direction, a slow stroll close to the centre.
+  const power = pull < rest ? 0 : Math.min(1, .4 + .6 * (pull - rest) / (reach * .66 - rest));
+  touch.x = pull ? x / pull * power : 0;
+  touch.y = pull ? y / pull * power : 0;
+  element('joystick-thumb').style.transform = 'translate(' + x + 'px,' + y + 'px)';
+}
+function grabStick(event, from) {
+  if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur();
+  const home = stickRest();
+  Object.assign(stick, { home, reach: home.reach, x: from?.x ?? home.x, y: from?.y ?? home.y });
+  element('walk-pad').style.transform = 'translate(' + (stick.x - home.x) + 'px,' + (stick.y - home.y) + 'px)';
+  element('walk-pad').classList.add('held');
+  touch.pointer = event.pointerId;
+  event.target.setPointerCapture?.(event.pointerId);
+  updateJoystick(event);
 }
 pad.addEventListener('pointerdown', event => {
   if (touch.pointer !== null) return;
   event.preventDefault();
-  if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur();
-  touch.pointer = event.pointerId;
-  pad.setPointerCapture(event.pointerId);
+  grabStick(event);
+});
+const garden3d = document.querySelector('.scene');
+garden3d.addEventListener('pointerdown', event => {
+  if (event.target.tagName !== 'CANVAS' || !identity || dialog.open || event.pointerType === 'mouse' || touch.pointer !== null || extras.aiming) return;
+  stick.dragged = false;
+  if (event.clientX < camera.width * .5) stick.waiting = { id: event.pointerId, x: event.clientX, y: event.clientY };
+});
+garden3d.addEventListener('pointermove', event => {
+  const start = stick.waiting;
+  // A short touch stays a tap on the garden, a drag becomes the stick.
+  if (start?.id === event.pointerId && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 9) {
+    stick.waiting = null;
+    stick.dragged = true;
+    if (touch.pointer === null) grabStick(event, start);
+  }
   updateJoystick(event);
 });
-pad.addEventListener('pointermove', updateJoystick);
 for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
-  pad.addEventListener(type, event => {
+  garden3d.addEventListener(type, event => {
+    if (stick.waiting?.id === event.pointerId) stick.waiting = null;
     if (touch.pointer !== event.pointerId) return;
     resetJoystick();
     syncMovement();
@@ -1836,6 +1887,7 @@ document.addEventListener('keydown', event => {
     keys.add(controls[key]);
   }
   if (key === 'm' && !event.repeat) openMap();
+  if (!event.repeat && extras.key(key)) return event.preventDefault();
   if (key === 'e' && !event.repeat) {
     if (bedInReach) return event.preventDefault(), tendBed(bedInReach);
     if (findInReach) return pickUp();

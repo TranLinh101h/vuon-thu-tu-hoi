@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { botAnimals, closeActions, gardenActions, loveHouse, nearestPond, poopDuration, tables } from '../public/world.mjs';
+import { botAnimals, closeActions, gardenActions, loveHouse, inSea, nearestPond, poopDuration, tables } from '../public/world.mjs';
 import { market } from '../public/market.mjs';
 import { loadLibrary } from './library.mjs';
 import { clock } from './materials.mjs';
@@ -13,9 +13,12 @@ import { createEffects } from './effects.mjs';
 import { createTable } from './table.mjs';
 import { grips, itemKit } from './items.mjs';
 import { createLabels } from './labels.mjs';
+import { createBike, saddles } from './bikes.mjs';
+import { createPark } from './park.mjs';
 import { childScale, fromX, fromZ, petScale, stool, toX, toZ, unit } from './layout.mjs';
 
-const quality = [{ ratio: 2, shadow: 1536 }, { ratio: 1.5, shadow: 1024 }, { ratio: 1.15, shadow: 1024 }, { ratio: 1, shadow: 512 }, { ratio: .8, shadow: 0 }];
+/** pixels: most that are drawn per frame, in millions, so that large and very sharp screens stay fluent too. */
+const quality = [{ ratio: 2, shadow: 1536, pixels: 3.2 }, { ratio: 1.5, shadow: 1024, pixels: 1.9 }, { ratio: 1.15, shadow: 1024, pixels: 1.2 }, { ratio: 1, shadow: 512, pixels: .8 }, { ratio: .8, shadow: 0, pixels: .55 }];
 const pitch = .69;
 
 export function supported() {
@@ -54,6 +57,7 @@ export async function createView({ canvas, overlay, stage, still }) {
   const wilds = createWilds(library, scene, effects, { detail: modest ? .6 : 1 });
   const farmland = createFarmland(library, scene);
   const creatures = createCreatures(library, scene);
+  const park = createPark(library, scene);
   const labels = createLabels(overlay);
   const vendor = new Pet(library, 'panda', { seed: 3, lite: true });
   vendor.root.scale.setScalar(petScale); vendor.root.position.set(toX(market.x), .4, toZ(market.y) - .72);
@@ -65,9 +69,9 @@ export async function createView({ canvas, overlay, stage, still }) {
   const portraits = createPortraits(library);
 
   let level = modest ? 1 : 0, view = { width: 900, height: 560 }, home = canvas.parentElement, inTable = false;
-  let slow = 0, frames = 0, lost = false;
+  let slow = 0, frames = 0, lost = false, before = 0, settled = false, count = 0;
   const eye = { x: 0, z: 0, distance: 17, ready: false };
-  const actors = new Map(), kids = new Map(), piles = new Map(), shots = new Map(), lines = new Map();
+  const actors = new Map(), kids = new Map(), piles = new Map(), shots = new Map(), lines = new Map(), rides = new Map();
   const point = new THREE.Vector3(), ray = new THREE.Raycaster(), floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   let drawn = [], clubs = 0;
 
@@ -75,8 +79,8 @@ export async function createView({ canvas, overlay, stage, still }) {
   canvas.addEventListener('webglcontextrestored', () => { lost = false; });
 
   function applyQuality() {
-    const { ratio, shadow } = quality[level];
-    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, ratio));
+    const { ratio, shadow, pixels } = quality[level];
+    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, ratio, Math.sqrt(pixels * 1e6 / (view.width * view.height))));
     renderer.setSize(view.width, view.height, false);
     sun.castShadow = shadow > 0;
     if (shadow && sun.shadow.mapSize.x !== shadow) {
@@ -95,11 +99,16 @@ export async function createView({ canvas, overlay, stage, still }) {
   }
   /** Drops resolution first, then shadows, when frames keep arriving late. */
   function watch(delta) {
-    if (delta <= 0 || delta > .25 || document.hidden) return;
+    if (settled || delta <= 0 || delta > .25 || document.hidden) return;
     slow += delta; frames++;
-    if (frames < 70) return;
-    if (slow / frames > .027 && level < quality.length - 1) { level++; applyQuality(); }
+    if (frames < 60) return;
+    const pace = slow / frames;
     slow = frames = 0;
+    if (before && pace > before * .94) {
+      // A lighter picture did not help, so the screen itself is this slow, as in battery saving. Go back and leave it.
+      level--; settled = true; applyQuality();
+    } else if (pace > .0215 && level < quality.length - 1) { before = pace; level++; applyQuality(); }
+    else before = 0;
   }
 
   /** A single canvas moves between the garden and the table, so textures stay on the GPU. */
@@ -165,6 +174,9 @@ export async function createView({ canvas, overlay, stage, still }) {
     for (const shot of frame.projectiles) if (shot.id === player.id && now - shot.started < 460 && now >= shot.started) return { kind: 'toss', time: now - shot.started };
     if (player.fishing) return { kind: 'fish', time: now - player.fishingSince };
     if (player.seat) return { kind: 'sit', time: now };
+    if (player.behind) return { kind: 'perch', time: now };
+    if (player.ride && !inSea(player)) return { kind: 'ride', time: now, turn: (rides.get(player.id)?.spin ?? 0) * .45, quick: player.speed > .6 };
+    if (inSea(player)) return { kind: 'swim', time: now, quick: player.speed > .1 };
     const said = frame.reactions.get(player.id);
     if (said?.expires > now && !player.speed) {
       if (said.value === '👋') return { kind: 'wave', time: now };
@@ -211,19 +223,46 @@ export async function createView({ canvas, overlay, stage, still }) {
     line.bob.position.copy(end);
   }
 
+  /** Puts the bicycle under its rider and turns the wheels by the distance covered. */
+  function pedal(pet, player, x, z) {
+    let bike = rides.get(player.id);
+    if (bike?.id !== player.ride) {
+      bike?.dispose();
+      bike = createBike(player.ride);
+      bike.root.scale.setScalar(.92);
+      scene.add(bike.root);
+      rides.set(player.id, bike);
+      bike.at = { x, z };
+    }
+    const far = Math.hypot(x - bike.at.x, z - bike.at.z), lean = Math.max(-.22, Math.min(.22, Math.sin(pet.heading - pet.turn) * .5));
+    bike.at = { x, z };
+    if (far < 3) bike.roll(far);
+    bike.root.position.set(x, 0, z);
+    bike.root.rotation.set(0, pet.turn, -lean, 'YXZ');
+    pet.root.position.set(x - Math.sin(pet.turn) * saddles.driver.back, saddles.driver.up, z - Math.cos(pet.turn) * saddles.driver.back);
+  }
+  function perch(player) {
+    const pet = actors.get(player.id), lead = actors.get(player.behind), entry = drawn.find(item => item.player === player);
+    if (!lead) return;
+    const { x, z } = rides.get(player.behind)?.at ?? { x: entry.x, z: entry.z };
+    pet.heading = pet.turn = lead.turn;
+    pet.root.position.set(x - Math.sin(lead.turn) * saddles.passenger.back, saddles.passenger.up, z - Math.cos(lead.turn) * saddles.passenger.back);
+    Object.assign(entry, { x: pet.root.position.x, z: pet.root.position.z, height: saddles.passenger.up });
+  }
+
   function garden(frame) {
     const { now, delta, players, identity } = frame;
     scenery.update(now, frame.garden);
     contact.begin();
-    const alive = new Set(), fishing = new Set();
+    const alive = new Set(), fishing = new Set(), rolling = new Set();
     drawn = [];
     for (const player of players) {
       alive.add(player.id);
       const pet = actor(actors, player.id, player.animal, { lite: modest && player.id !== identity }, petScale);
       const seat = player.seat && stool(tables[player.seat.kind], player.seat.index, tables[player.seat.kind].capacity);
       const x = toX(seat ? seat.x : player.x), z = toZ(seat ? seat.y : player.y);
-      const height = seat ? .24 : 0;
-      const act = actFor(player, frame);
+      const act = actFor(player, frame), swims = act.kind === 'swim';
+      const height = seat ? .24 : swims ? -.5 : 0;
       if (player.fishing) pet.heading = Math.atan2(nearestPond(player).x - player.x, nearestPond(player).y - player.y);
       else if (seat) pet.heading = seat.heading;
       else if (act.heading !== undefined) pet.heading = act.heading;
@@ -233,12 +272,16 @@ export async function createView({ canvas, overlay, stage, still }) {
       pet.dress(player.outfit);
       pet.fade(player.online);
       pet.root.position.set(x, height, z);
-      pet.update(delta, now, { ...act, speed: seat || act.kind === 'fish' ? 0 : player.speed });
-      contact.add(x, z, .46 - pet.lift * .2);
+      pet.update(delta, now, { ...act, speed: seat || ['fish', 'ride', 'perch', 'swim'].includes(act.kind) ? 0 : player.speed });
+      if (act.kind === 'ride') { rolling.add(player.id); pedal(pet, player, x, z); }
+      if (!swims) contact.add(x, z, act.kind === 'ride' ? .7 : .46 - pet.lift * .2);
+      else if (player.speed > .1 && (pet.dustAt ?? 0) < now) { pet.dustAt = now + 170; effects.burst(x, .1, z, ['#ffffff', '#c8f0ff'], 3); }
       if (player.fishing) { fishing.add(player.id); fishingLine(pet, player, now); }
-      if (player.speed > .5 && (pet.dustAt ?? 0) < now) { pet.dustAt = now + 190; effects.dust(x, z); }
-      drawn.push({ player, x, z, height });
+      if (!swims && !player.behind && player.speed > .5 && (pet.dustAt ?? 0) < now) { pet.dustAt = now + 190; effects.dust(x, z); }
+      drawn.push({ player, x, z, height: act.kind === 'ride' ? saddles.driver.up : height });
     }
+    for (const { player } of drawn) if (player.behind) perch(player);
+    for (const [id, bike] of rides) if (!rolling.has(id)) { bike.dispose(); rides.delete(id); }
     for (const [id, line] of lines) if (!fishing.has(id)) { line.rope.removeFromParent(); line.rope.geometry.dispose(); line.bob.removeFromParent(); lines.delete(id); }
     for (const [kind, seats] of Object.entries(frame.bots)) for (const { id, index } of seats) {
       const key = kind + id, spot = stool(tables[kind], index, tables[kind].capacity);
@@ -282,7 +325,8 @@ export async function createView({ canvas, overlay, stage, still }) {
     const own = players.find(player => player.id === identity);
     creatures.update(delta, now, frame.time, eye, own, contact);
     farmland.update(now, frame.time, eye, frame.farm, new Map(players.map(player => [player.id, player.name])), identity);
-    wilds.update(delta, now, eye, still.matches);
+    wilds.update(delta, now, eye, still.matches, camera);
+    park.update(now, eye);
     contact.end();
   }
 
@@ -339,6 +383,7 @@ export async function createView({ canvas, overlay, stage, still }) {
     if (lost) return;
     const started = performance.now();
     renderer.info.reset();
+    renderer.shadowMap.autoUpdate = true;
     clock.value = still.matches ? 0 : frame.now / 1000;
     watch(frame.rawDelta);
     portraits.paint(renderer, view, frame);
@@ -358,12 +403,15 @@ export async function createView({ canvas, overlay, stage, still }) {
     effects.update(frame.delta);
     overlays(frame);
     renderer.setClearAlpha(1);
+    // Shadows of small animals look the same at half the rate and cost almost as much as the picture.
+    renderer.shadowMap.autoUpdate = false;
+    renderer.shadowMap.needsUpdate = level === 0 || !(count++ % 2);
     renderer.render(scene, camera);
     api.stats = { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, level, cpu: performance.now() - started };
   }
 
   const api = {
-    stats: null, resize, render, setTable, table,
+    stats: null, scene, library, resize, render, setTable, table,
     preview: portraits.set,
     /** What is under a point of the garden canvas. */
     pick(viewX, viewY, identity) {
@@ -405,6 +453,8 @@ export async function createView({ canvas, overlay, stage, still }) {
     },
     clear() {
       for (const map of [actors, kids]) sweep(map, new Set());
+      for (const bike of rides.values()) bike.dispose();
+      rides.clear();
       for (const { mesh } of piles.values()) mesh.removeFromParent();
       piles.clear(); effects.clear(); labels.clear(); eye.ready = false;
     },
