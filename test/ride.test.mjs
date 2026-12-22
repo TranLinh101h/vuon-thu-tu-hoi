@@ -141,9 +141,9 @@ test('over the wire a passenger follows the bicycle and stays in the garden when
   await a.next('snapshot', event => event.players.some(player => player.behind === from));
   let sequence = 0;
   const pedal = setInterval(() => { a.send('input', { x: 1, y: 0, sequence: ++sequence }); b.send('input', { x: -1, y: 0, sequence }); }, 50), begun = driver.x;
-  await a.next('snapshot', event => event.players.find(player => player.id === from).x > begun + 90);
+  const { players } = await a.next('snapshot', event => event.players.find(player => player.id === from).x > begun + 90);
   clearInterval(pedal);
-  assert.ok(Math.abs(rider.x - driver.x) < 1);
+  assert.ok(Math.abs(players[0].x - players[1].x) < 1);
   b.send('fish');
   assert.match((await b.next('error')).message, /Xuống xe/);
   a.socket.terminate();

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { beastAt, beasts, herd } from '../public/wild.mjs';
+import { beastNow } from '../public/hunt.mjs';
+import { beasts, herd } from '../public/wild.mjs';
 import { toon } from './materials.mjs';
 import { seeThrough } from './scenery.mjs';
 import { assemble } from './pet.mjs';
@@ -21,7 +22,7 @@ const eyeball = (r, x, y, z) => new THREE.SphereGeometry(r, 12, 9).translate(x, 
 
 /** Wild animals. The paths come from wild.mjs, this file only makes them walk, look and react. */
 export function createCreatures(library, scene) {
-  const paint = seeThrough(toon({ vertexColors: true, rim: .3 })), glossy = new THREE.MeshBasicMaterial({ vertexColors: true });
+  const paint = seeThrough(toon({ vertexColors: true, rim: .3 }));
   const list = herd.map(({ id, kind }, index) => {
     const rig = rigs[kind], root = new THREE.Group(), geometry = piece => library.geometry['beast-' + kind + '-' + piece];
     const mesh = (piece, parent) => { const made = new THREE.Mesh(geometry(piece), paint); made.castShadow = true; parent.add(made); return made; };
@@ -29,7 +30,7 @@ export function createCreatures(library, scene) {
     head.position.set(...rig.neck);
     const [gap, tall, forward, size] = rig.eyes, [wide, low, front] = rig.blush;
     const face = new THREE.Mesh(assemble('eyes-' + kind, () => [1, -1].flatMap(s => [[eyeball(size, s * gap, tall, forward).scale(1, 1, 1), '#33262b'], [eyeball(size * .36, s * gap - size * .25, tall + size * .42, forward + size * .78), '#ffffff'],
-      [new THREE.SphereGeometry(1, 10, 6).scale(size * 1.1, size * .65, size * .5).translate(s * wide, low, front), '#ff9d94']])), glossy);
+      [new THREE.SphereGeometry(1, 10, 6).scale(size * 1.1, size * .65, size * .5).translate(s * wide, low, front), '#ff9d94']])), paint);
     head.add(face);
     const [side, top, ahead, behind] = rig.legs;
     const legs = (kind === 'monkey' ? [[1, ahead], [-1, ahead]] : [[1, ahead], [-1, ahead], [1, behind], [-1, behind]]).map(([s, z]) => { const leg = mesh('leg', root); leg.position.set(s * side, top, z); return leg; });
@@ -41,11 +42,12 @@ export function createCreatures(library, scene) {
   return {
     list,
     cheer(id, now) { const beast = list.find(entry => entry.id === id); if (beast) beast.happy = now + 2200; return beast; },
-    update(delta, now, time, eye, own, contact) {
+    update(delta, now, time, eye, own, contact, hunt, returned) {
       for (const beast of list) {
-        const at = beastAt(beast.index, time), x = toX(at.x), z = toZ(at.y), { root, head, legs, kind } = beast;
+        const at = beastNow(beast.index, time, hunt.beasts[beast.id]), x = toX(at.x), z = toZ(at.y), { root, head, legs, kind } = beast;
         beast.x = at.x; beast.y = at.y;
-        root.visible = Math.abs(x - eye.x) < 20 && Math.abs(z - eye.z) < 24;
+        root.visible = !at.gone && Math.abs(x - eye.x) < 20 && Math.abs(z - eye.z) < 24;
+        if (returned(beast.id, time) && root.visible) beast.born = now;
         if (!root.visible) continue;
         const { tall, big } = beasts[kind], walking = at.speed > 0, happy = now < beast.happy;
         const near = own && Math.hypot(own.x - at.x, own.y - at.y) < 170;
@@ -57,6 +59,9 @@ export function createCreatures(library, scene) {
         const hop = happy ? Math.abs(Math.sin(now / 150)) * (big ? .12 : .3) : walking ? Math.abs(swing) * .04 : 0;
         root.position.set(x, hop, z);
         root.rotation.set(0, beast.heading, walking ? swing * .025 : 0);
+        // Back from the forest: it pops out of a cloud.
+        const age = (now - (beast.born ?? -9999)) / 420, whole = beast.size ??= root.scale.x;
+        root.scale.setScalar(whole * (age < 1 ? Math.max(.05, age * (2 - age)) : 1));
         const breathe = 1 + Math.sin(t * 2) * .012;
         beast.body.scale.set(breathe, breathe, 1);
         // Close animals turn their head towards you.

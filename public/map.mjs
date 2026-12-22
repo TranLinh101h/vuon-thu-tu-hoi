@@ -1,4 +1,4 @@
-import { attractions, barn, bounds, fields, gates, height, inSea, island, lake, loveHouse, pier, pond, regionAt, regions, tables, track, trackPoint, trails, trees, width, woods } from './world.mjs';
+import { attractions, hut, barn, bounds, fields, gates, height, inSea, island, lake, loveHouse, pier, pond, regionAt, regions, tables, track, trackPoint, trails, trees, width, woods } from './world.mjs';
 import { market } from './market.mjs';
 
 const treeColors = { pine: '#3f8a58', bamboo: '#7ab84e', maple: '#e4703a', shroom: '#e4574d', acacia: '#9ab14e', leafy: '#6fae4b', palm: '#58b26a' };
@@ -45,6 +45,7 @@ export function landPicture() {
   side(28, 28, gates.top - half, 28); side(gates.top + half, 28, width - 28, 28); side(28, height - 28, gates.bottom - half, height - 28); side(gates.bottom + half, height - 28, width - 28, height - 28);
   side(28, 28, 28, gates.left - half); side(28, gates.left + half, 28, height - 28); side(width - 28, 28, width - 28, gates.right - half); side(width - 28, gates.right + half, width - 28, height - 28);
   for (const { x, y, color } of Object.values(tables)) { ctx.fillStyle = '#fff1cf'; ctx.beginPath(); ctx.arc(x, y, 42, 0, 7); ctx.fill(); ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, 31, 0, 7); ctx.fill(); }
+  ctx.fillStyle = '#8a5f41'; ctx.fillRect(hut.wall[0], hut.wall[1], hut.wall[2] - hut.wall[0], hut.wall[3] - hut.wall[1]);
   ctx.fillStyle = '#d9594c'; ctx.fillRect(barn.x - 60, barn.y - 42, 120, 84);
   return land;
 }
@@ -53,6 +54,7 @@ export const landmarks = [
   ...Object.entries(regions).filter(([id]) => id !== 'village').map(([id, { label, icon, x, y }]) => ({ id, label, icon, x, y, reach: 70 })),
   { id: 'market', label: 'Quầy hàng', icon: '🏪', x: market.x, y: market.y, reach: 70 },
   { id: 'house', label: 'Nhà tình yêu', icon: '💕', x: loveHouse.x, y: loveHouse.doorY, reach: 50 },
+  { id: 'hut', label: hut.label, icon: hut.icon, x: hut.x, y: hut.y, reach: 60 },
   { id: 'lake', label: 'Hồ lớn', icon: '🎣', x: lake.x + lake.rx + 40, y: lake.y, reach: 50 },
 ];
 
@@ -92,7 +94,7 @@ export function drawMini(canvas, state) {
   if (Math.abs(state.x - regions.village.x) > 560 || Math.abs(state.y - regions.village.y) > 400) marks.push({ icon: '🏡', ...regions.village });
   for (const mark of marks) {
     const x = px(mark.x), y = py(mark.y), cx = Math.max(edge, Math.min(w - edge, x)), cy = Math.max(edge, Math.min(h - edge, y)), out = Math.hypot(cx - x, cy - y) > 1;
-    if (out && (mark.near || ['market', 'house'].includes(mark.id))) continue;
+    if (out && (mark.near || ['market', 'house', 'hut'].includes(mark.id))) continue;
     ctx.globalAlpha = out ? .88 : 1;
     ctx.fillStyle = '#fffbe9'; ctx.strokeStyle = '#8b6a4c'; ctx.lineWidth = w / 160;
     ctx.beginPath(); ctx.arc(cx, cy, size * .6, 0, 7); ctx.fill(); ctx.stroke();

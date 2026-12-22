@@ -24,7 +24,7 @@ function fence([left, top, right, bottom], gap) {
   return build(pieces);
 }
 
-function board({ label, icon, x, y }, paint) {
+export function board({ label, icon, x, y }, paint) {
   const group = new THREE.Group(), text = icon + ' ' + label;
   const post = new THREE.Mesh(build([[drum(.06, .08, 1.5, -.85, .75, 0, 8), '#b77d4f'], [drum(.06, .08, 1.5, .85, .75, 0, 8), '#b77d4f'], [slab(2.05, .56, .1, 0, 1.4, 0, .08), '#ff8fae'], ...candy.map((c, i) => [orb(.09, -.8 + i * .4, 1.74, 0, 8), c])]), paint);
   const face = new THREE.Mesh(new THREE.PlaneGeometry(1.84, .4), textPlate(text, { width: 384, height: 84, font: 'bold 42px system-ui' }));

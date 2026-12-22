@@ -46,6 +46,15 @@ Lại gần một trò rồi bấm nút hiện ra. Máy chủ tính điểm và 
 
 Giá vé, điểm và đường ray nằm trong `public/park.mjs`, luật chơi nằm trong `fun.mjs`.
 
+### Săn thú
+
+- Mua cung (25 xu) và mũi tên (1 xu một mũi) ở **Chòi thợ săn**, ngay cổng Rừng Thông.
+- Vào một khu rừng, bấm "Cầm cung" (phím F). Trên điện thoại, kéo ở nửa phải màn hình về phía con thú rồi thả tay. Trên máy tính, giữ chuột vào con thú rồi thả.
+- Trúng mà chưa đủ số mũi thì con thú chạy đi. Đủ số mũi thì nó biến mất trong làn khói và để lại thịt. Người bắn mũi cuối được nhặt trước 10 giây.
+- Con vừa được cho ăn thì 30 giây sau mới bắn được. Mỗi loài luôn còn ít nhất một con, trừ gấu nâu vì cả rừng chỉ có một con. Tên bắn vào những con này được trả lại.
+
+Số mũi tên và thời gian thú quay lại nằm trong `public/hunt.mjs`, giá thịt nằm trong `public/farm.mjs`, luật săn nằm trong `hunting.mjs`.
+
 ## Chạy trên Mac
 
 Mở Terminal từ thư mục dự án rồi chạy:

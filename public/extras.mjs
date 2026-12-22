@@ -1,4 +1,5 @@
 import { bikes, inviteReach } from './bikes.mjs';
+import { createHunter } from './hunter.mjs';
 import { market, nearMarket, spendable } from './market.mjs';
 import { arrowsPerRound, drift, laps, tickets } from './park.mjs';
 import { attractions, inSea, nearRide } from './world.mjs';
@@ -125,13 +126,18 @@ export function createExtras({ element, node, button, send, toast, sound, startT
     tell('🚴 Vòng ' + Math.min(laps, racer.lap + 1) + '/' + laps, 'Đang thứ ' + ahead + ' · ' + ((time - race.startsAt) / 1000).toFixed(0) + ' giây' + (own.boost ? ' · ⚡ tăng tốc!' : ''), leave);
   }
   let beeped = 0;
+  const hunter = createHunter({ button, send, toast, sound, show, tell, stopMovement, state });
 
   return {
     show, ask,
     get aiming() { return aim.on; },
     /** An attraction decides where the player goes. */
     get held() { const own = me(); return Boolean(own?.fun && !own.fun.free); },
-    sync(next) { fun = next; },
+    /** The bow is in the hand, so drags on the garden aim. */
+    get armed() { return hunter.armed; },
+    get hunt() { return hunter.world; },
+    trail: hunter.trail,
+    sync(welcome) { fun = welcome.fun; hunter.sync(welcome.hunt); },
     /** What the 3D view needs to draw the attractions. */
     frame(now) {
       const own = me();
@@ -175,7 +181,7 @@ export function createExtras({ element, node, button, send, toast, sound, startT
         return true;
       }
       if (event.type === 'bolt') { sound.play('zoom'); return true; }
-      return false;
+      return hunter.receive(event);
     },
     /** Rows of the bicycle tab in the shop. */
     bikeRows() {
@@ -202,11 +208,11 @@ export function createExtras({ element, node, button, send, toast, sound, startT
       const closed = near && (near === 'race' ? fun.race.phase === 'run' : fun[near].phase === 'run');
       show('fun-action', near && (closed ? attractions[near].icon + ' Đang chạy, đợi lượt sau' : attractions[near].icon + ' ' + attractions[near].label + (tickets[near] ? ' · ' + tickets[near] + ' xu' : ' · miễn phí')), () => closed || play(near, 'join')).disabled = Boolean(closed);
       aim.on = false;
-      const kind = own?.fun?.kind;
-      if (!kind || !fun) tell('', '', []);
-      else if (kind === 'archery') archeryPanel(own);
-      else if (kind === 'race') racePanel(own, time);
-      else ridePanel(own, time);
+      const kind = own?.fun?.kind, hunting = hunter.look(time, active);
+      if (!hunting) {
+        if (!kind || !fun) tell('', '', []);
+        else (kind === 'archery' ? archeryPanel : kind === 'race' ? racePanel : ridePanel)(own, time);
+      }
       if (kind !== 'archery') { aim.pointer = null; aim.x = aim.y = 0; }
       // Three beeps and a start signal.
       if (kind === 'race' && fun.race.phase === 'gather') { const count = left(fun.race.startsAt, time); if (count !== beeped && count <= 3) sound.play(count ? 'beep' : 'zoom'); beeped = count; }
@@ -214,10 +220,11 @@ export function createExtras({ element, node, button, send, toast, sound, startT
       invite.hidden = !(riding && target && !target.behind && Math.hypot(target.x - spot.x, target.y - spot.y) <= inviteReach && !state.roster.some(({ behind }) => behind === own.id));
     },
     key(key) {
+      if (hunter.key(key)) return true;
       if (key !== 'b' || !(me()?.ride || me()?.behind || state.wallet.bike)) return false;
       toggleRide();
       return true;
     },
-    reset() { banner.hidden = true; panel.hidden = sight.hidden = true; fun = null; flights = []; aim.on = false; aim.pointer = null; for (const control of slots.values()) control.hidden = true; },
+    reset() { banner.hidden = true; panel.hidden = sight.hidden = true; fun = null; flights = []; hunter.reset(); aim.on = false; aim.pointer = null; for (const control of slots.values()) control.hidden = true; },
   };
 }

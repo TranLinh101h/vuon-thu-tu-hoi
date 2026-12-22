@@ -164,6 +164,11 @@ export function regionAt({ x, y }) {
   return 'farm';
 }
 
+/** The hunter's hut at the mouth of the pine forest: x and y are the spot in front of its counter. */
+export const hut = { label: 'Chòi thợ săn', icon: '🏹', x: 790, y: -72, wall: [728, -176, 852, -100] };
+export const nearHut = point => Math.hypot(point.x - hut.x, point.y - hut.y) <= 82;
+const inHut = (x, y, room) => x > hut.wall[0] - room && x < hut.wall[2] + room && y > hut.wall[1] - room && y < hut.wall[3] + room;
+
 /** Repeatable random numbers, equal on the server and in every browser. */
 export function seeded(seed) {
   return () => {
@@ -181,7 +186,7 @@ export const woods = (() => {
     const kind = regionAt({ x, y }), { tree } = regions[kind];
     if (x > -70 && x < width + 70 && y > -70 && y < height + 70) continue;
     if (kind === 'farm' && (y < 1150 || chance > .4) || chance > (kind === 'savanna' ? .42 : .8)) continue;
-    if (trailDistance(x, y) < 52 || waterDistance(lake, { x, y }) < 1.3 || Math.abs(x - barn.x) < 190 && y > barn.y - 110) continue;
+    if (trailDistance(x, y) < 52 || waterDistance(lake, { x, y }) < 1.3 || Math.abs(x - barn.x) < 190 && y > barn.y - 110 || inHut(x, y, 50)) continue;
     if (Object.values(regions).some(region => region.r && Math.hypot(x - region.x, y - region.y) < region.r + 20)) continue;
     list.push({ x, y, size, turn, kind: tree ?? 'leafy' });
   }
@@ -230,7 +235,7 @@ export function canMove(x, y) {
   if (hitsFence(x, y)) return false;
   if (x > heartland.right) for (const [left, top, right, bottom] of yards) if (x > left - radius && x < right + radius && y > top - radius && y < bottom + radius) return false;
   for (const water of ponds) if (((x - water.x) / (water.rx + radius)) ** 2 + ((y - water.y) / (water.ry + radius)) ** 2 < 1) return false;
-  if (x < 0 || x > width || y < 0 || y > height) return !hitsWood(x, y) && !(Math.abs(x - barn.x) < 66 + radius && Math.abs(y - barn.y) < 46 + radius);
+  if (x < 0 || x > width || y < 0 || y > height) return !hitsWood(x, y) && !(Math.abs(x - barn.x) < 66 + radius && Math.abs(y - barn.y) < 46 + radius) && !inHut(x, y, radius);
   if (Math.abs(x - loveHouse.x) < 55 + radius && y > loveHouse.y - 55 - radius && y < loveHouse.y + 36 + radius) return false;
   if (trees.some(([tx, ty]) => Math.hypot(x - tx, y - ty) < 24 + radius)) return false;
   return !Object.values(tables).some(table => Math.hypot(x - table.x, y - table.y) < 43 + radius);

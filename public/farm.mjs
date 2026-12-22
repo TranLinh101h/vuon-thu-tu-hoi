@@ -20,7 +20,10 @@ export const finds = {
   leaf: { label: 'Lá phong', icon: '🍁', sell: 2, region: 'maple' },
   crystal: { label: 'Pha lê', icon: '💎', sell: 12 },
 };
-export const goods = { ...crops, ...finds };
+/** Meat from the hunt, one piece for one animal. */
+export const meats = Object.fromEntries(Object.entries({ turtle: ['rùa', 4], hedgehog: ['nhím', 5], monkey: ['khỉ', 8], deer: ['nai', 10], boar: ['heo rừng', 14], buffalo: ['trâu', 20], bear: ['gấu', 24], giraffe: ['hươu cao cổ', 26], elephant: ['voi', 32] })
+  .map(([kind, [name, sell]]) => ['meat-' + kind, { label: 'Thịt ' + name, icon: '🥩', sell }]));
+export const goods = { ...crops, ...finds, ...meats };
 export const goodsCount = wallet => Object.values(wallet.goods ?? {}).reduce((sum, count) => sum + count, 0);
 export const goodsValue = wallet => Object.entries(wallet.goods ?? {}).reduce((sum, [id, count]) => sum + (goods[id]?.sell ?? 0) * count, 0);
 export const bedsPerField = 6;

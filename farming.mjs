@@ -1,7 +1,9 @@
 import { randomInt } from 'node:crypto';
 import { bedsPerField, bedState, crops, finds, goods, goodsCount, goodsValue, reach, removeWorm, sow, water } from './public/farm.mjs';
 import { nearMarket, spendable } from './public/market.mjs';
-import { beastAt, beasts, findAt, findReach, findSpots, herd, petReach } from './public/wild.mjs';
+import { befriend } from './hunting.mjs';
+import { beastNow } from './public/hunt.mjs';
+import { beasts, findAt, findReach, findSpots, herd, petReach } from './public/wild.mjs';
 import { bedOf, regionAt, regions } from './public/world.mjs';
 
 const gap = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -95,9 +97,10 @@ function discover(wallet, id, reward) {
   return reward;
 }
 
-export function meetBeast(player, { beast, food }, now) {
+export function meetBeast(player, { beast, food }, now, hunt) {
   const index = herd.findIndex(({ id }) => id === beast);
-  if (index < 0 || gap(player, beastAt(index, now)) > petReach + 45) return { problem: 'Lại gần bạn thú hơn nhé.' };
+  const spot = index >= 0 && beastNow(index, now, hunt?.beasts[beast]);
+  if (!spot || spot.gone || gap(player, spot) > petReach + 45) return { problem: 'Lại gần bạn thú hơn nhé.' };
   const { kind } = herd[index], { label, icon, likes, region } = beasts[kind], { wallet } = player;
   const first = discover(wallet, kind, beastGift);
   const greeting = first ? 'Bạn mới quen: ' + icon + ' ' + label + ' · +' + first + ' xu' : undefined;
@@ -110,6 +113,7 @@ export function meetBeast(player, { beast, food }, now) {
   // A fed animal always gives back more than the food would have sold for.
   const treasure = Object.keys(finds).find(id => finds[id].region === region), count = Math.ceil((goods[likes].sell + 4) / finds[treasure].sell);
   put(wallet, treasure, count);
+  if (hunt) befriend(hunt, beast, now);
   return { notice: icon + ' ' + label + ' tặng bạn ' + count + ' ' + goods[treasure].icon + ' ' + goods[treasure].label, act: 'feed', index };
 }
 

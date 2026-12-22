@@ -1,11 +1,12 @@
 import { faces, requiredCoins, spendable, stakeUnit, fishPrices, market, nearMarket, slots, wardrobe } from './market.mjs';
 import { bedState, bedsPerField, careLabels, crops, finds, goods, goodsCount, goodsValue, nearestBed, nextCare, reach as bedReach } from './farm.mjs';
-import { beastAt, beasts, findAt, findReach, findSpots, herd, petReach } from './wild.mjs';
+import { beasts, findAt, findReach, findSpots, herd, petReach } from './wild.mjs';
 import { drawMini, drawWhole, landmarks, landPicture } from './map.mjs';
 import { createSound } from './sound.mjs';
 import { createPrediction, createTimeline, createTrack } from './motion.mjs';
 import { straighten, walkRoute } from './route.mjs';
 import { createExtras } from './extras.mjs';
+import { beastNow } from './hunt.mjs';
 import { racePace } from './park.mjs';
 import { closeGesturePose, createTableScene, drawAnimal, drawGardenMotion, drawFace, drawMarket, drawChatBubble, drawCloseGesture, drawFishing, drawLoveHouse, loadIllustrations, makeBackground,
   seatPositions, stageHeight, stageWidth } from './art.mjs';
@@ -375,7 +376,7 @@ function receive(event) {
       timeline.observe(event.time, performance.now());
       if (event.garden) updateGardenView(event.garden, event.time);
       if (event.farm) farm = event.farm;
-      extras.sync(event.fun);
+      extras.sync(event);
       element('minimap').hidden = false;
       for (const message of event.chat) appendChat(message);
       updateRoster(event.players, event.time);
@@ -389,7 +390,7 @@ function receive(event) {
       if (event.id === identity && ['sow', 'harvest'].includes(event.kind)) recordGoal(event.kind);
       break;
     case 'beast': {
-      const index = herd.findIndex(({ id }) => id === event.beast), spot = index < 0 ? null : beastAt(index, serverTime(performance.now()));
+      const index = herd.findIndex(({ id }) => id === event.beast), spot = index < 0 ? null : beastSpot(index);
       if (!spot) break;
       works.set(event.id, { kind: event.act, x: spot.x, y: spot.y, started: performance.now() });
       view?.cheerBeast(event.beast, performance.now());
@@ -1230,9 +1231,10 @@ function lookAround(now, active, present) {
   beastInReach = undefined;
   if (active) for (let index = 0, best = petReach; index < herd.length; index++) {
     if (Math.hypot(regions[herd[index].region].x - own.x, regions[herd[index].region].y - own.y) > 460) continue;
-    const spot = beastAt(index, time), away = Math.hypot(spot.x - own.x, spot.y - own.y);
-    if (away < best) { best = away; beastInReach = { index, ...beasts[herd[index].kind] }; }
+    const spot = beastSpot(index, time), away = Math.hypot(spot.x - own.x, spot.y - own.y);
+    if (away < best && !spot.gone) { best = away; beastInReach = { index, ...beasts[herd[index].kind] }; }
   }
+  if (extras.armed) beastInReach = undefined;
   label('beast-action', beastInReach && '🤚 Vuốt ve ' + beastInReach.icon + ' ' + beastInReach.label);
   label('beast-feed', beastInReach && wallet.goods[beastInReach.likes] > 0 && 'Cho ăn ' + goods[beastInReach.likes].icon);
   extras.look(time, present && !own.fun);
@@ -1242,7 +1244,15 @@ function lookAround(now, active, present) {
 
 const extras = createExtras({ element, node, button, send, toast, sound, startTrip, stopMovement, state: {
   get identity() { return identity; }, get self() { return self; }, get roster() { return roster; }, get wallet() { return wallet; },
-  get region() { return region; }, get targetId() { return targetId; }, get garden() { return garden; }, closeTarget } });
+  get region() { return region; }, get targetId() { return targetId; }, get garden() { return garden; }, closeTarget, get busy() { return dialog.open; },
+  time: () => serverTime(performance.now()), nearness,
+  /** The place on the land under a point of the screen. An animal counts as the ground under its feet. */
+  placeAt(x, y) {
+    const rect = canvas.getBoundingClientRect(), viewX = x - rect.left, viewY = y - rect.top;
+    if (!view) return { x: (viewX - camera.x) / camera.scale, y: (viewY - camera.y) / camera.scale };
+    const hit = view.pick(viewX, viewY, identity);
+    return hit.beast ? beastSpot(herd.findIndex(({ id }) => id === hit.beast)) : hit.player ? roster.find(({ id }) => id === hit.player.id) : hit.ground;
+  } } });
 
 let heading = 0, mapDrawnAt = 0;
 const mapState = () => {
@@ -1526,7 +1536,8 @@ function drawFlatWilds(now) {
     if (care) put(care, spot.x + 18, spot.y - 12, 15);
   });
   findSpots.forEach((spot, index) => { const { cycle, kind } = findAt(index, time); if (farm.taken[index] !== cycle) put(finds[kind].icon, spot.x, spot.y, 20); });
-  herd.forEach(({ kind }, index) => { const spot = beastAt(index, time); put(beasts[kind].icon, spot.x, spot.y, beasts[kind].big ? 64 : 34); });
+  for (const { kind, x, y } of extras.hunt.meat) if (kind) put('🥩', x, y, 24);
+  herd.forEach(({ kind }, index) => { const spot = beastSpot(index, time); if (!spot.gone) put(beasts[kind].icon, spot.x, spot.y, beasts[kind].big ? 64 : 34); });
 }
 
 function drawFlat(now, seconds, active) {
@@ -1606,7 +1617,7 @@ function drawSolid(now, seconds, rawSeconds, active) {
   }
   view.render({ now, delta: seconds, rawDelta: rawSeconds, identity, players: drawnPlayers, garden, children: dialog.open ? [] : placeChildren(now),
     bots: seatedBots(), time: serverTime(now), farm, works, gestures: active, impacts, poops: poopEffects, reactions, speech, projectiles,
-    marketThrowing: marketThrowUntil > now, still: preferStill.matches, marks: showMarks, fun: extras.frame(now) });
+    marketThrowing: marketThrowUntil > now, still: preferStill.matches, marks: showMarks, fun: extras.frame(now), hunt: extras.trail(now, serverTime(now)) });
 }
 const fishingSince = new Map();
 
@@ -1685,7 +1696,7 @@ new ResizeObserver(resizeScene).observe(document.querySelector('.scene'));
 new ResizeObserver(() => view?.resize()).observe(element('table-stage'));
 touchLayout.addEventListener('change', updateTouchControls);
 function clickGarden(event) {
-  if (!connected || dialog.open || self?.confirmed?.fun) return;
+  if (!connected || dialog.open || self?.confirmed?.fun || extras.armed) return;
   if (stick.dragged) { stick.dragged = false; return; }
   const rect = canvas.getBoundingClientRect();
   const viewX = event.clientX - rect.left;
@@ -1715,10 +1726,12 @@ function clickGarden(event) {
   if (house && self?.confirmed && (nearHouse(self.confirmed) || garden.visitors.includes(identity))) tryHouse();
   else if (x !== undefined && pondDistance({ x, y }) <= 1.1) tryFishing();
 }
+/** Where an animal is now, also while it runs away from a hunter. */
+function beastSpot(index, time = serverTime(performance.now())) { return beastNow(index, time, extras.hunt.beasts[herd[index].id]); }
 function approachBeast(id) {
   if (!self?.confirmed || sitting) return;
   const index = herd.findIndex(entry => entry.id === id);
-  startTrip(beastAt(index, serverTime(performance.now())), 70, () => send('beast', { beast: id }));
+  startTrip(beastSpot(index), 70, () => send('beast', { beast: id }));
 }
 for (const [action, details] of Object.entries(gardenActions)) {
   element('target-actions').append(button(details.icon + ' ' + details.label, () => {
@@ -1860,7 +1873,7 @@ pad.addEventListener('pointerdown', event => {
 });
 const garden3d = document.querySelector('.scene');
 garden3d.addEventListener('pointerdown', event => {
-  if (event.target.tagName !== 'CANVAS' || !identity || dialog.open || event.pointerType === 'mouse' || touch.pointer !== null || extras.aiming) return;
+  if (event.target.tagName !== 'CANVAS' || !identity || dialog.open || event.pointerType === 'mouse' || touch.pointer !== null || extras.aiming || extras.armed && event.clientX >= camera.width * .5) return;
   stick.dragged = false;
   if (event.clientX < camera.width * .5) stick.waiting = { id: event.pointerId, x: event.clientX, y: event.clientY };
 });

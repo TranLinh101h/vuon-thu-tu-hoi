@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { attractions, barn, beachTop, bounds, coast, fields, gates, height, inSea, island, lake, onTrack, pier, regionAt, regions, seeded, shoreline, trailDistance, width, woods } from '../public/world.mjs';
+import { attractions, hut, barn, beachTop, bounds, coast, fields, gates, height, inSea, island, lake, onTrack, pier, regionAt, regions, seeded, shoreline, trailDistance, width, woods } from '../public/world.mjs';
 import { clock, toon } from './materials.mjs';
 import { build, drum, orb, seeThrough, slab, textPlate, water } from './scenery.mjs';
 import { fromX, fromZ, toX, toZ, unit } from './layout.mjs';
@@ -201,7 +201,7 @@ const growth = {
   maple: { tuft: ['#cf9b4c', '#b9b45c'], bloom: ['#ff9b5c', '#ffd27a', '#e9664c'], many: 1.2 },
   park: { tuft: ['#a5d46a', '#c0e283'], bloom: ['#ff9dbb', '#ffffff', '#ffe07a', '#c79be0', '#8fd8f5'], many: 1.1 },
 };
-const paved = Object.values(attractions).flatMap(({ yard }) => yard ? [yard] : []);
+const paved = [hut.wall, ...Object.values(attractions).flatMap(({ yard }) => yard ? [yard] : [])];
 const onPaving = (x, y) => paved.some(([left, top, right, bottom]) => x > left - 24 && x < right + 24 && y > top - 24 && y < bottom + 40);
 /** Grass and flowers grow from the cell number, so they need no storage however large the land is. */
 function meadow(kind, detail, share, size) {

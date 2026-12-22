@@ -46,6 +46,6 @@ export const grips = {
   can: mesh => { mesh.rotation.set(1.3, 0, 0); mesh.position.set(-.05, -.02, .12); mesh.scale.setScalar(1.35); return mesh; },
   club: mesh => { mesh.rotation.set(2.5, 0, 0); return mesh; },
   // Held upright with the string towards the chest.
-  bow: mesh => { mesh.rotation.set(1.55, Math.PI / 2, 0, 'YXZ'); mesh.position.set(-.05, -.05, .1); mesh.scale.setScalar(1.15); return mesh; },
+  bow: mesh => { mesh.setRotationFromMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, -1, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(-1, 0, 0))); mesh.position.set(0, .6, .02); mesh.scale.setScalar(1.3); return mesh; },
   pen: mesh => { mesh.rotation.set(.9, 0, .4); mesh.position.set(-.05, -.02, .08); return mesh; },
 };

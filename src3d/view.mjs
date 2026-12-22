@@ -14,6 +14,7 @@ import { createTable } from './table.mjs';
 import { grips, itemKit } from './items.mjs';
 import { createLabels } from './labels.mjs';
 import { createBike, saddles } from './bikes.mjs';
+import { createHunting } from './hunt.mjs';
 import { createPark } from './park.mjs';
 import { childScale, fromX, fromZ, petScale, stool, toX, toZ, unit } from './layout.mjs';
 
@@ -58,6 +59,7 @@ export async function createView({ canvas, overlay, stage, still }) {
   const farmland = createFarmland(library, scene);
   const creatures = createCreatures(library, scene);
   const park = createPark(library, scene);
+  const hunting = createHunting(library, scene, items, effects);
   const labels = createLabels(overlay);
   const vendor = new Pet(library, 'panda', { seed: 3, lite: true });
   vendor.root.scale.setScalar(petScale); vendor.root.position.set(toX(market.x), .4, toZ(market.y) - .72);
@@ -197,6 +199,8 @@ export async function createView({ canvas, overlay, stage, still }) {
     if (player.fun?.kind === 'archery') return { kind: 'aim', time: now, pull: player.id === frame.identity ? frame.fun?.pull : .5, heading: Math.PI };
     if (player.behind) return { kind: 'perch', time: now };
     if (player.ride && !inSea(player)) return { kind: 'ride', time: now, turn: (rides.get(player.id)?.spin ?? 0) * .45, quick: player.speed > .6 };
+    const mine = player.id === frame.identity && frame.hunt.aim;
+    if (player.bow && (mine || !player.speed)) return { kind: 'aim', time: now, pull: mine ? 1 : .1, still: true, heading: mine ? Math.atan2(mine.x, mine.y) : undefined };
     if (inSea(player)) return { kind: 'swim', time: now, quick: player.speed > .1 };
     const said = frame.reactions.get(player.id);
     if (said?.expires > now && !player.speed) {
@@ -209,7 +213,7 @@ export async function createView({ canvas, overlay, stage, still }) {
   }
 
   function equip(pet, act, player) {
-    const want = act.kind === 'fish' ? 'rod' : act.kind === 'bonk' ? 'club' : act.kind === 'pour' ? 'can' : act.kind === 'aim' ? 'bow' : act.kind === 'carry' || act.kind === 'haul' ? player.carrying : '';
+    const want = act.kind === 'fish' ? 'rod' : act.kind === 'bonk' ? 'club' : act.kind === 'pour' ? 'can' : act.kind === 'aim' || player.bow ? 'bow' : act.kind === 'carry' || act.kind === 'haul' ? player.carrying : '';
     if (pet.gear === want) return;
     pet.gear = want;
     pet.hold(!want ? null : want === 'rod' ? grips.rod(items.rod.clone()) : want === 'club' ? grips.club(items.club.clone()) : want === 'can' ? grips.can(items.can.clone()) : want === 'bow' ? grips.bow(items.bow.clone()) :
@@ -350,7 +354,13 @@ export async function createView({ canvas, overlay, stage, still }) {
     }
     if (!still.matches && Math.abs(eye.x) < 13 && Math.abs(eye.z) < 9 && Math.random() < delta * 5) effects.petal(eye.x + (Math.random() - .3) * 14, 5, eye.z + (Math.random() - .6) * 9);
     const own = players.find(player => player.id === identity);
-    creatures.update(delta, now, frame.time, eye, own, contact);
+    hunting.update(delta, now, frame.time, eye, frame.hunt, own);
+    creatures.update(delta, now, frame.time, eye, own, contact, frame.hunt, (id, time) => {
+      if (!hunting.returned(id, time)) return false;
+      const beast = creatures.list.find(entry => entry.id === id);
+      hunting.puff(toX(beast.x), toZ(beast.y));
+      return true;
+    });
     farmland.update(now, frame.time, eye, frame.farm, new Map(players.map(player => [player.id, player.name])), identity);
     wilds.update(delta, now, eye, still.matches, camera);
     contact.end();
@@ -399,7 +409,7 @@ export async function createView({ canvas, overlay, stage, still }) {
     if (identity) {
       for (const [kind, entry] of Object.entries(tables)) labels.place(kind, project(toX(entry.x), 1.62, toZ(entry.y)), entry.label);
       const own = drawn.find(({ player }) => player.id === identity)?.player;
-      if (own) for (const beast of creatures.list) if (Math.hypot(beast.x - own.x, beast.y - own.y) < 190) labels.place(beast.id, project(toX(beast.x), beasts[beast.kind].tall + .3, toZ(beast.y)), beasts[beast.kind].label);
+      if (own) for (const beast of creatures.list) if (beast.root.visible && Math.hypot(beast.x - own.x, beast.y - own.y) < (own.bow ? 420 : 190)) labels.place(beast.id, project(toX(beast.x), beasts[beast.kind].tall + .3, toZ(beast.y)), beasts[beast.kind].label + (frame.hunt.left(beast) && ' ' + frame.hunt.left(beast)));
       labels.place('house', project(toX(loveHouse.x), 3.35, toZ(loveHouse.y)), 'Nhà tình yêu');
     }
     labels.end();

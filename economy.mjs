@@ -5,7 +5,7 @@ import { dirname } from 'node:path';
 import { bedsPerField } from './public/farm.mjs';
 import { faces, requiredCoins, spendable, stakeUnit, wardrobe } from './public/market.mjs';
 
-/** Older profiles gain the farm, the basket, the notebook and the bicycles when they are first used. */
+/** Older profiles gain the farm, the basket, the notebook, the bicycles and the bow when they are first used. */
 function complete(wallet) {
   wallet.goods ??= {};
   wallet.farm ??= Array(bedsPerField).fill(null);
@@ -13,6 +13,8 @@ function complete(wallet) {
   wallet.found ??= [];
   wallet.bikes ??= [];
   wallet.bike ??= null;
+  wallet.bow ??= false;
+  wallet.arrows ??= 0;
   return wallet;
 }
 const fresh = () => ({ coins: 15, owned: [], outfit: {}, hand: null, bucket: [], escrow: 0 });
