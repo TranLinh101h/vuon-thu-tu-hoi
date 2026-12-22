@@ -56,6 +56,9 @@ export const landmarks = [
   { id: 'lake', label: 'Hồ lớn', icon: '🎣', x: lake.x + lake.rx + 40, y: lake.y, reach: 50 },
 ];
 
+/** Attractions show as a round picture only, there are too many of them for names. */
+const spots = Object.values(attractions).map(({ icon, x, y }) => ({ icon, x, y, near: true }));
+
 function person(ctx, x, y, size, own, heading) {
   ctx.save(); ctx.translate(x, y);
   if (own) {
@@ -85,11 +88,11 @@ export function drawMini(canvas, state) {
   }
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   const size = w / 11, edge = size * .72;
-  const marks = [...landmarks.filter(({ id }) => id !== 'farm'), ...(state.field ? [{ icon: '🌾', ...state.field }] : [])];
+  const marks = [...landmarks.filter(({ id }) => id !== 'farm'), ...spots, ...(state.field ? [{ icon: '🌾', ...state.field }] : [])];
   if (Math.abs(state.x - regions.village.x) > 560 || Math.abs(state.y - regions.village.y) > 400) marks.push({ icon: '🏡', ...regions.village });
   for (const mark of marks) {
     const x = px(mark.x), y = py(mark.y), cx = Math.max(edge, Math.min(w - edge, x)), cy = Math.max(edge, Math.min(h - edge, y)), out = Math.hypot(cx - x, cy - y) > 1;
-    if (out && ['market', 'house'].includes(mark.id)) continue;
+    if (out && (mark.near || ['market', 'house'].includes(mark.id))) continue;
     ctx.globalAlpha = out ? .88 : 1;
     ctx.fillStyle = '#fffbe9'; ctx.strokeStyle = '#8b6a4c'; ctx.lineWidth = w / 160;
     ctx.beginPath(); ctx.arc(cx, cy, size * .6, 0, 7); ctx.fill(); ctx.stroke();
@@ -118,6 +121,7 @@ export function drawWhole(canvas, state) {
     ctx.fillStyle = back; ctx.beginPath(); ctx.roundRect(left, y - size * .85, wide, size * 1.7, size * .8); ctx.fill();
     ctx.fillStyle = ink; ctx.fillText(text, left + wide / 2, y + size * .06);
   };
+  for (const { x, y, icon } of spots) plate(icon, px(x), py(y), w / 58, '#fffbe9ee', '#54412f');
   for (const { x, y, icon, label } of [...landmarks, { ...regions.village, y: 60 }]) plate(icon + ' ' + label, px(x), py(y), w / 52, '#fffbe9ee', '#54412f');
   if (state.field) plate('⭐ Vườn của bạn', px(state.field.x), py(state.field.y), w / 62, '#ffd75eee', '#5b4317');
   for (const { x, y, name } of state.others) { person(ctx, px(x), py(y), w / 110); plate(name, px(x), py(y) - w / 42, w / 72, '#4a90e2ee', '#ffffff'); }

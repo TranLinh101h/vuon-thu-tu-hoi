@@ -119,7 +119,7 @@ export function canSail(x, y) {
 /** Park attractions. (x, y) is the spot where people queue, `yard` the fenced ground nobody walks on. */
 export const attractions = {
   coaster: { label: 'Tàu siêu tốc', icon: '🎢', x: 2720, y: 165, yard: [2340, -250, 3100, 110] },
-  archery: { label: 'Bắn cung', icon: '🎯', x: 2520, y: 640, yard: [2400, 300, 2640, 585] },
+  archery: { label: 'Bắn cung', icon: '🎯', x: 2520, y: 640, sign: [2340, 600], yard: [2400, 300, 2640, 585] },
   toss: { label: 'Ném vòng', icon: '⭕', x: 2190, y: 545, yard: [2130, 440, 2250, 490] },
   wheel: { label: 'Vòng quay', icon: '🎡', x: 3060, y: 575, yard: [2970, 450, 3150, 510] },
   karts: { label: 'Xe điện đụng', icon: '🚗', x: 2505, y: 800, yard: [2540, 690, 2940, 910] },

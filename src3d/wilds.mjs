@@ -207,8 +207,10 @@ const onPaving = (x, y) => paved.some(([left, top, right, bottom]) => x > left -
 function meadow(kind, detail, share, size) {
   const step = 44;
   return function* (view) {
-    const x0 = Math.floor(fromX(view.x - view.wide) / step), x1 = Math.ceil(fromX(view.x + view.wide) / step);
-    const y0 = Math.floor(fromZ(view.z - view.deep) / step), y1 = Math.ceil(fromZ(view.z + view.near) / step);
+    // Small plants are not worth drawing from a height or from far away.
+    const wide = Math.min(16, view.wide), deep = Math.min(18, view.deep), near = Math.min(12, view.near);
+    const x0 = Math.floor(fromX(view.x - wide) / step), x1 = Math.ceil(fromX(view.x + wide) / step);
+    const y0 = Math.floor(fromZ(view.z - deep) / step), y1 = Math.ceil(fromZ(view.z + near) / step);
     for (let j = y0; j <= y1; j++) for (let i = x0; i <= x1; i++) {
       const next = seeded(i * 73856093 ^ j * 19349663 ^ share * 1000);
       const x = (i + next()) * step, y = (j + next()) * step, region = regionAt({ x, y });
@@ -306,6 +308,7 @@ export function createWilds(library, scene, effects, { detail = 1 } = {}) {
     group,
     update(delta, now, eye, still, camera) {
       const view = { x: eye.x, z: eye.z, wide: eye.distance * .42 * Math.max(1, eye.aspect) + 4.2, deep: eye.distance * .72 + 3.5, near: eye.distance * .3 + 5, tilt: eye.tilt ?? 0, slack };
+      if (eye.reach) Object.assign(view, { wide: eye.reach, deep: eye.reach, near: eye.reach });
       if (Math.hypot(view.x - last.x, view.z - last.z) > 1.6 || Math.abs(view.wide - last.wide) > .8 || Math.abs(view.tilt - last.tilt) > .06) {
         Object.assign(last, view);
         view.frustum = frustum.setFromProjectionMatrix(lens.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));

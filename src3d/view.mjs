@@ -136,7 +136,9 @@ export async function createView({ canvas, overlay, stage, still }) {
     for (const [key, pet] of map) if (!alive.has(key)) { pet.dispose(); map.delete(key); }
   }
 
+  const gaze = new THREE.Vector3(), tilt = new THREE.Vector3(0, 1, 0), level3 = new THREE.Vector3(0, 1, 0);
   function follow(delta, focusOn, close) {
+    if (eye.filming) { Object.assign(eye, { filming: false, ready: false, reach: undefined, tilt: 0 }); camera.fov = 30; camera.updateProjectionMatrix(); }
     const roomy = view.height > 520;
     const base = focusOn ? (roomy ? 15 : 11.2) : 20;
     const distance = close ? base * .7 : base;
@@ -149,8 +151,25 @@ export async function createView({ canvas, overlay, stage, still }) {
     camera.position.set(eye.x, .5 + Math.sin(pitch) * eye.distance, eye.z + Math.cos(pitch) * eye.distance);
     camera.lookAt(eye.x, .5, eye.z);
     camera.updateMatrixWorld();
-    const snap = 22 / 1024;
-    const sx = Math.round(eye.x / snap) * snap, sz = Math.round(eye.z / snap) * snap;
+    shade();
+  }
+
+  /** A camera placed by an attraction: on the train, behind an archer, high on the wheel. */
+  function film(delta, shot) {
+    const ease = eye.filming ? 1 - Math.exp(-delta * (shot.quick ? 26 : 9)) : 1;
+    eye.filming = true;
+    camera.position.lerp(shot.eye, ease);
+    gaze.lerp(shot.look, ease); tilt.lerp(shot.up ?? level3, ease).normalize();
+    camera.up.copy(tilt); camera.lookAt(gaze); camera.up.set(0, 1, 0);
+    if (camera.fov !== shot.fov) { camera.fov = shot.fov; camera.updateProjectionMatrix(); }
+    camera.updateMatrixWorld();
+    const middle = shot.reach ? shot.eye : shot.look;
+    Object.assign(eye, { x: middle.x, z: middle.z, reach: shot.reach, tilt: Math.atan2(gaze.x - camera.position.x, gaze.z - camera.position.z) + camera.position.y * .1 });
+    if (!shot.reach) { eye.x = shot.eye.x; eye.z = shot.eye.z - 5; }
+    shade();
+  }
+  function shade() {
+    const snap = 22 / 1024, sx = Math.round(eye.x / snap) * snap, sz = Math.round(eye.z / snap) * snap;
     sun.target.position.set(sx, 0, sz);
     sun.position.set(sx - 6, 13, sz + 6.5);
     sun.target.updateMatrixWorld();
@@ -174,6 +193,8 @@ export async function createView({ canvas, overlay, stage, still }) {
     for (const shot of frame.projectiles) if (shot.id === player.id && now - shot.started < 460 && now >= shot.started) return { kind: 'toss', time: now - shot.started };
     if (player.fishing) return { kind: 'fish', time: now - player.fishingSince };
     if (player.seat) return { kind: 'sit', time: now };
+    if (player.fun?.kind === 'coaster') return { kind: 'whee', time: now, quick: frame.fun?.state?.coaster.phase === 'run' && park.speed > 3.4 };
+    if (player.fun?.kind === 'archery') return { kind: 'aim', time: now, pull: player.id === frame.identity ? frame.fun?.pull : .5, heading: Math.PI };
     if (player.behind) return { kind: 'perch', time: now };
     if (player.ride && !inSea(player)) return { kind: 'ride', time: now, turn: (rides.get(player.id)?.spin ?? 0) * .45, quick: player.speed > .6 };
     if (inSea(player)) return { kind: 'swim', time: now, quick: player.speed > .1 };
@@ -188,10 +209,10 @@ export async function createView({ canvas, overlay, stage, still }) {
   }
 
   function equip(pet, act, player) {
-    const want = act.kind === 'fish' ? 'rod' : act.kind === 'bonk' ? 'club' : act.kind === 'pour' ? 'can' : act.kind === 'carry' || act.kind === 'haul' ? player.carrying : '';
+    const want = act.kind === 'fish' ? 'rod' : act.kind === 'bonk' ? 'club' : act.kind === 'pour' ? 'can' : act.kind === 'aim' ? 'bow' : act.kind === 'carry' || act.kind === 'haul' ? player.carrying : '';
     if (pet.gear === want) return;
     pet.gear = want;
-    pet.hold(!want ? null : want === 'rod' ? grips.rod(items.rod.clone()) : want === 'club' ? grips.club(items.club.clone()) : want === 'can' ? grips.can(items.can.clone()) :
+    pet.hold(!want ? null : want === 'rod' ? grips.rod(items.rod.clone()) : want === 'club' ? grips.club(items.club.clone()) : want === 'can' ? grips.can(items.can.clone()) : want === 'bow' ? grips.bow(items.bow.clone()) :
       grips[act.kind](items.make(want)));
   }
 
@@ -253,6 +274,7 @@ export async function createView({ canvas, overlay, stage, still }) {
   function garden(frame) {
     const { now, delta, players, identity } = frame;
     scenery.update(now, frame.garden);
+    park.update(now, eye, frame.fun, frame.time);
     contact.begin();
     const alive = new Set(), fishing = new Set(), rolling = new Set();
     drawn = [];
@@ -266,14 +288,19 @@ export async function createView({ canvas, overlay, stage, still }) {
       if (player.fishing) pet.heading = Math.atan2(nearestPond(player).x - player.x, nearestPond(player).y - player.y);
       else if (seat) pet.heading = seat.heading;
       else if (act.heading !== undefined) pet.heading = act.heading;
+      else if (player.fun?.kind === 'race' && !player.fun.free) pet.heading = Math.PI / 2;
       else if (player.speed > .02) pet.heading = Math.atan2(player.vx, player.vy);
       else if (act.kind === 'wave' || act.mood) pet.heading *= .9;
       equip(pet, act, player);
       pet.dress(player.outfit);
       pet.fade(player.online);
+      const ride = park.seat(player);
       pet.root.position.set(x, height, z);
-      pet.update(delta, now, { ...act, speed: seat || ['fish', 'ride', 'perch', 'swim'].includes(act.kind) ? 0 : player.speed });
+      if (ride) { pet.root.position.copy(ride.position); park.orient(pet.root, ride.rails); pet.heading = pet.turn = 0; } else pet.root.quaternion.identity();
+      pet.root.visible = !(ride && player.id === identity && frame.fun?.seatView);
+      pet.update(delta, now, { ...act, speed: seat || ['fish', 'ride', 'perch', 'swim', 'whee', 'aim'].includes(act.kind) ? 0 : player.speed });
       if (act.kind === 'ride') { rolling.add(player.id); pedal(pet, player, x, z); }
+      if (ride) { drawn.push({ player, x: ride.position.x, z: ride.position.z, height: ride.position.y }); continue; }
       if (!swims) contact.add(x, z, act.kind === 'ride' ? .7 : .46 - pet.lift * .2);
       else if (player.speed > .1 && (pet.dustAt ?? 0) < now) { pet.dustAt = now + 170; effects.burst(x, .1, z, ['#ffffff', '#c8f0ff'], 3); }
       if (player.fishing) { fishing.add(player.id); fishingLine(pet, player, now); }
@@ -326,7 +353,6 @@ export async function createView({ canvas, overlay, stage, still }) {
     creatures.update(delta, now, frame.time, eye, own, contact);
     farmland.update(now, frame.time, eye, frame.farm, new Map(players.map(player => [player.id, player.name])), identity);
     wilds.update(delta, now, eye, still.matches, camera);
-    park.update(now, eye);
     contact.end();
   }
 
@@ -395,8 +421,10 @@ export async function createView({ canvas, overlay, stage, still }) {
     const visitor = frame.garden.visitors.includes(frame.identity);
     garden(frame);
     const target = own ? { x: toX(own.x), z: toZ(own.y) } : visitor ? { x: toX(loveHouse.x), z: toZ(loveHouse.doorY) } : null;
-    follow(frame.delta, target, visitor || Boolean(own?.gesture && own.gesture.kind));
-    if (own) {
+    const shot = park.shot(own, frame.fun?.seatView);
+    if (shot) film(frame.delta, shot);
+    else follow(frame.delta, target, visitor || Boolean(own?.gesture && own.gesture.kind));
+    if (own && !shot) {
       point.set(target.x, .7, target.z).applyMatrix4(camera.matrixWorldInverse);
       focus.point.value.set(point.x / -point.z, point.y / -point.z, -point.z, .15);
     } else focus.point.value.w = 0;
@@ -447,6 +475,8 @@ export async function createView({ canvas, overlay, stage, still }) {
       if (beast) effects.hearts(toX(beast.x), beasts[beast.kind].tall * .85, toZ(beast.y), 7);
     },
     /** Screen position of an actor, for menus. */
+    /** Screen position of the sight of an archer. */
+    sight(lane, aim) { const { x, y, z } = park.aimPoint(lane, aim); return project(x, y, z); },
     locate(id) {
       const entry = drawn.find(({ player }) => player.id === id);
       return entry && project(entry.x, entry.height + .8, entry.z);

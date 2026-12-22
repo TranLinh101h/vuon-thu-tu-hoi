@@ -317,6 +317,19 @@ const acts = {
     target.hips[0] = .16; target.hips[2] = Math.sin(turn) * .03; target.head[0] = -.12; out.lift = 0; out.rate = 30;
     if (act.quick) out.mood ??= 'happy';
   },
+  /** Hands up on the way down. */
+  whee(out, time, pet, act) {
+    const { target } = out, fast = act.quick ? 1 : 0;
+    target.legL[0] = target.legR[0] = -1.35;
+    target.armL = [-.9 - fast * 1.9, 0, -.25 * fast]; target.armR = [-.9 - fast * 1.9, 0, .25 * fast];
+    target.head[2] = Math.sin(time / 90) * .06 * fast; out.mood ??= fast ? 'happy' : undefined; out.lift = -.1;
+  },
+  /** Bow in the left paw. `pull` is how far the string is drawn. */
+  aim(out, time, pet, act) {
+    const { target } = out, pull = act.pull ?? .4;
+    target.armL = [-1.55, 0, -.1]; target.armR = [-1.5, 0, -.35 - pull * .3]; target.hips[1] = -.35; target.head[1] = .3; target.legL[2] = -.12; target.legR[2] = .12;
+    out.rate = 24;
+  },
   perch(out, time) {
     const { target } = out;
     target.legL = [-1.3, 0, -.3]; target.legR = [-1.3, 0, .3]; target.armL = [-1.35, 0, .3]; target.armR = [-1.35, 0, -.3];

@@ -6,6 +6,7 @@ import { createSound } from './sound.mjs';
 import { createPrediction, createTimeline, createTrack } from './motion.mjs';
 import { straighten, walkRoute } from './route.mjs';
 import { createExtras } from './extras.mjs';
+import { racePace } from './park.mjs';
 import { closeGesturePose, createTableScene, drawAnimal, drawGardenMotion, drawFace, drawMarket, drawChatBubble, drawCloseGesture, drawFishing, drawLoveHouse, loadIllustrations, makeBackground,
   seatPositions, stageHeight, stageWidth } from './art.mjs';
 import { bedOf, botAnimals, bounds, canFish, closeActions, gardenActions, height, inGestureRange, loveHouse, move, nearby,
@@ -374,6 +375,7 @@ function receive(event) {
       timeline.observe(event.time, performance.now());
       if (event.garden) updateGardenView(event.garden, event.time);
       if (event.farm) farm = event.farm;
+      extras.sync(event.fun);
       element('minimap').hidden = false;
       for (const message of event.chat) appendChat(message);
       updateRoster(event.players, event.time);
@@ -521,7 +523,7 @@ function updateRoster(players, time) {
       const settled = !player.push && player.sequence >= sequence && !lastMovement.x && !lastMovement.y;
       sequence = Math.max(sequence, player.sequence);
       self ??= createPrediction(player);
-      self.confirm(player, settled, paceAt(player, player.ride));
+      self.confirm(player, settled, paceAt(player, player.ride) * (player.fun ? 1.42 : 1));
       self.confirmed = player;
       element('fish-counter').textContent = '🎣 ' + player.fishCount + ' cá · ' + player.objectCount + ' đồ vật';
     } else if (sprites.has(player.id)) sprites.get(player.id).add(player, time);
@@ -545,7 +547,7 @@ function appendChat(event) {
 }
 
 function tableInReach() {
-  if (!self?.confirmed || sitting) return null;
+  if (!self?.confirmed || sitting || self.confirmed.fun || self.confirmed.behind) return null;
   return Object.keys(tables).find(key => nearby(self.confirmed, tables[key])) || null;
 }
 
@@ -1132,6 +1134,8 @@ element('carry').onclick=()=>send('shop',{mode:'carry'});
 function startTrip(destination, reach, arrival) {
   if (!self?.confirmed || sitting) return;
   if (garden.visitors.includes(identity)) return toast('Ra khỏi nhà trước nhé.');
+  if (self.confirmed.fun) return toast('Chơi xong trò này đã nhé.');
+  if (self.confirmed.behind) return toast('Xuống xe rồi tự đi nhé.');
   stopMovement();
   const distance = p => Math.hypot(p.x-destination.x, p.y-destination.y);
   if (distance(self.confirmed)<=reach) return arrival();
@@ -1205,7 +1209,7 @@ element('sell-goods').onclick = () => startTrip(market, 70, () => { send('shop',
 
 const label = (id, text) => { const control = element(id); control.hidden = !text; if (text && control.textContent !== text) control.textContent = text; };
 /** Buttons for what is within reach in the farm and the forests. */
-function lookAround(now, active) {
+function lookAround(now, active, present) {
   const time = serverTime(now), own = self?.confirmed;
   bedInReach = active ? findBed(own, time) : undefined;
   label('farm-action', bedInReach && careLabels[careFor(bedInReach, time)]);
@@ -1231,7 +1235,7 @@ function lookAround(now, active) {
   }
   label('beast-action', beastInReach && '🤚 Vuốt ve ' + beastInReach.icon + ' ' + beastInReach.label);
   label('beast-feed', beastInReach && wallet.goods[beastInReach.likes] > 0 && 'Cho ăn ' + goods[beastInReach.likes].icon);
-  extras.look(time, active);
+  extras.look(time, present && !own.fun);
   const count = active && goodsCount(wallet);
   label('sell-goods', count > 0 && (nearMarket(own) ? '🧺 Bán ' + count + ' món · ' + goodsValue(wallet) + ' xu' : ['farm', 'village'].includes(region) && (route?.destination === market ? 'Đang đi đến quầy…' : '🧺 Đem đi bán · ' + goodsValue(wallet) + ' xu')));
 }
@@ -1288,7 +1292,7 @@ function vector() {
   const now = performance.now();
   const midGesture = [...closeGestures.values()].some(event => (event.id === identity || event.target === identity) &&
     now - event.started < closeActions[event.action].duration);
-  if (!identity || !connected || dialog.open ||
+  if (!identity || !connected || dialog.open || extras.held ||
     element('closet').open || element('child-panel').open || element('map-panel').open || element('seed-panel').open || targetId || midGesture || garden.visitors.includes(identity) || now - poopEffects.get(identity) < poopDuration ||
     element('invite-panel').open || document.activeElement instanceof HTMLInputElement) return { x: 0, y: 0 };
   if (route && (keys.size || touch.x || touch.y)) route = null;
@@ -1488,7 +1492,7 @@ function placePlayers(now, seconds, input) {
   const time = timeline.at(now), driver = self?.confirmed?.behind && sprites.get(self.confirmed.behind);
   // On the back seat the driver decides where to go.
   if (driver) Object.assign(self, (({ x, y }) => ({ x, y }))(driver.sample(time)));
-  else if (self?.confirmed) self.advance(input, seconds, now, self.confirmed.ride, self.confirmed.boost);
+  else if (self?.confirmed) self.advance(input, seconds, now, self.confirmed.ride, self.confirmed.fun ? racePace(self, self.confirmed.boost) : 1);
   const players = roster.filter(player => !garden.visitors.includes(player.id)).map(player => {
     if (poses.has(player.id)) return { ...player, ...poses.get(player.id), vx: 0, vy: 0, speed: 0 };
     if (player.behind) {
@@ -1602,7 +1606,7 @@ function drawSolid(now, seconds, rawSeconds, active) {
   }
   view.render({ now, delta: seconds, rawDelta: rawSeconds, identity, players: drawnPlayers, garden, children: dialog.open ? [] : placeChildren(now),
     bots: seatedBots(), time: serverTime(now), farm, works, gestures: active, impacts, poops: poopEffects, reactions, speech, projectiles,
-    marketThrowing: marketThrowUntil > now, still: preferStill.matches, marks: showMarks });
+    marketThrowing: marketThrowUntil > now, still: preferStill.matches, marks: showMarks, fun: extras.frame(now) });
 }
 const fishingSince = new Map();
 
@@ -1644,12 +1648,13 @@ function frame(now) {
     if (near) join.textContent = 'Vào bàn ' + tables[near].label;
   }
   const fish = element('fish');
-  const canCast = Boolean(self?.confirmed && canFish(self.confirmed) && !sitting);
+  const present = !!self?.confirmed && !sitting && !garden.visitors.includes(identity), active = present && !self.confirmed.fun && !self.confirmed.behind;
+  const canCast = Boolean(active && canFish(self.confirmed));
   fish.hidden = !canCast;
   fish.hidden ||= Boolean(wallet.hand);
-  const active = !!self?.confirmed && !sitting && !garden.visitors.includes(identity);
   const atMarket = active && nearMarket(self.confirmed);
-  lookAround(now, active);
+  lookAround(now, active, present);
+  if (view) extras.drawSight(now, view.sight);
   element('store').hidden = !active || !wallet.hand;
   element('carry').hidden = !active || wallet.hand || !wallet.bucket.length || self.confirmed.carrying === '🪣';
   element('sell').hidden = !active || (!wallet.hand && self.confirmed.carrying !== '🪣');
@@ -1667,7 +1672,7 @@ function frame(now) {
     garden.houseActive ? '💕 Nhà tình yêu đang sáng' :
     inside ? '🏠 Ra ngoài · đang chờ bạn' : '🏠 Vào Nhà tình yêu';
   if (houseButton.textContent !== houseLabel) houseButton.textContent = houseLabel;
-  element('poop-action').disabled = inside || poopEffects.has(identity);
+  element('poop-action').disabled = inside || !active || poopEffects.has(identity);
   if (!identity && ctx) {
     const hero = element('hero-pet').getContext('2d');hero.clearRect(0,0,300,220);
     drawAnimal(hero,150,195,selectedAnimal(),1,3.5,Math.sin(now/500)*.25,{},now);
@@ -1680,7 +1685,7 @@ new ResizeObserver(resizeScene).observe(document.querySelector('.scene'));
 new ResizeObserver(() => view?.resize()).observe(element('table-stage'));
 touchLayout.addEventListener('change', updateTouchControls);
 function clickGarden(event) {
-  if (!connected || dialog.open) return;
+  if (!connected || dialog.open || self?.confirmed?.fun) return;
   if (stick.dragged) { stick.dragged = false; return; }
   const rect = canvas.getBoundingClientRect();
   const viewX = event.clientX - rect.left;

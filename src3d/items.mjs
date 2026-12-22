@@ -19,8 +19,9 @@ export function itemKit(library) {
   const blossom = new THREE.Mesh(build([...[0, 1, 2, 3, 4].map(i => [new THREE.SphereGeometry(.09, 9, 7).scale(1, .5, 1).translate(Math.cos(i * 1.257) * .1, 0, Math.sin(i * 1.257) * .1), '#ff9dbb']), [orb(.065, 0, .03, 0, 9), '#ffd75e']]), paint);
   const pen = new THREE.Mesh(build([[drum(.022, .022, .24, 0, .14, 0, 7), '#f0a83e'], [new THREE.ConeGeometry(.022, .06, 7).rotateX(Math.PI).translate(0, -.01, 0), '#4b3a33']]), paint);
   const ticket = new THREE.Mesh(build([[slab(.34, .02, .22, 0, 0, 0, .008), '#fff6de'], ...[-.1, 0, .1].map(x => [slab(.07, .012, .15, x, .012, 0, .004), '#e88b72'])]), paint);
+  const bow = new THREE.Mesh(build([[new THREE.TorusGeometry(.5, .028, 6, 20, 2.3).rotateZ(-1.15), '#a8623a'], [new THREE.TorusGeometry(.5, .04, 6, 5, .4).rotateZ(-.2), '#5b3a2a'], [drum(.006, .006, .92, .2, 0, 0, 4), '#fffaf0'], ...[-1, 1].map(k => [orb(.04, .2, k * .455, 0, 7), '#ffd35e'])]), paint);
   shared = {
-    paint, rod, club, can, blossom, pen, ticket,
+    paint, rod, bow, club, can, blossom, pen, ticket,
     make(icon) {
       if (icon === '🧺') return basket.clone();
       if (icon === '🌸' || icon === 'flower') return blossom.clone();
@@ -44,5 +45,7 @@ export const grips = {
   rod: mesh => { mesh.rotation.set(2.18, 0, 0); mesh.position.set(-.06, 0, 0); return mesh; },
   can: mesh => { mesh.rotation.set(1.3, 0, 0); mesh.position.set(-.05, -.02, .12); mesh.scale.setScalar(1.35); return mesh; },
   club: mesh => { mesh.rotation.set(2.5, 0, 0); return mesh; },
+  // Held upright with the string towards the chest.
+  bow: mesh => { mesh.rotation.set(1.55, Math.PI / 2, 0, 'YXZ'); mesh.position.set(-.05, -.05, .1); mesh.scale.setScalar(1.15); return mesh; },
   pen: mesh => { mesh.rotation.set(.9, 0, .4); mesh.position.set(-.05, -.02, .08); return mesh; },
 };

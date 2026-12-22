@@ -36,6 +36,16 @@ Người chơi chỉ cần `npm ci` và `npm start`, vì hai tệp 3D đã dựn
 
 Giá hạt, giá bán và thời gian lớn nằm ở đầu `public/farm.mjs`. Vị trí rừng, đường mòn, luống, khu vui chơi và bờ biển nằm trong `public/world.mjs`. Giá xe đạp nằm trong `public/bikes.mjs`.
 
+### Khu vui chơi
+
+Lại gần một trò rồi bấm nút hiện ra. Máy chủ tính điểm và trả thưởng.
+
+- **Tàu siêu tốc** (2 xu): sáu chỗ, chạy khi đủ người hoặc sau 9 giây. Đổi được giữa góc nhìn từ ngoài và từ ghế ngồi.
+- **Bắn cung** (2 xu, thưởng 0–8 xu): năm mũi tên. Kéo để ngắm, thả để bắn. Gió làm tên lệch, mũi sau lệch nhiều hơn mũi trước.
+- **Đua xe đạp** (miễn phí): hai vòng, nhặt ⚡ để tăng tốc, tránh bùn. Có từ hai người thì người về nhất được 5 xu, mỗi hồ sơ 5 phút một lần.
+
+Giá vé, điểm và đường ray nằm trong `public/park.mjs`, luật chơi nằm trong `fun.mjs`.
+
 ## Chạy trên Mac
 
 Mở Terminal từ thư mục dự án rồi chạy:
