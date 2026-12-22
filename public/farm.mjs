@@ -18,10 +18,12 @@ export const finds = {
   feather: { label: 'Lông vũ', icon: '🪶', sell: 4, region: 'savanna' },
   mushroom: { label: 'Nấm thơm', icon: '🍄', sell: 3, region: 'mushroom' },
   leaf: { label: 'Lá phong', icon: '🍁', sell: 2, region: 'maple' },
+  shell: { label: 'Vỏ sò', icon: '🐚', sell: 2, region: 'beach' },
+  starfish: { label: 'Sao biển', icon: '⭐', sell: 3, region: 'beach' },
   crystal: { label: 'Pha lê', icon: '💎', sell: 12 },
 };
 /** Meat from the hunt, one piece for one animal. */
-export const meats = Object.fromEntries(Object.entries({ turtle: ['rùa', 4], hedgehog: ['nhím', 5], monkey: ['khỉ', 8], deer: ['nai', 10], boar: ['heo rừng', 14], buffalo: ['trâu', 20], bear: ['gấu', 24], giraffe: ['hươu cao cổ', 26], elephant: ['voi', 32] })
+export const meats = Object.fromEntries(Object.entries({ turtle: ['rùa', 3], hedgehog: ['nhím', 4], monkey: ['khỉ', 6], deer: ['nai', 7], boar: ['heo rừng', 10], buffalo: ['trâu', 15], bear: ['gấu', 19], giraffe: ['hươu cao cổ', 20], elephant: ['voi', 26] })
   .map(([kind, [name, sell]]) => ['meat-' + kind, { label: 'Thịt ' + name, icon: '🥩', sell }]));
 export const goods = { ...crops, ...finds, ...meats };
 export const goodsCount = wallet => Object.values(wallet.goods ?? {}).reduce((sum, count) => sum + count, 0);

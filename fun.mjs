@@ -1,19 +1,20 @@
 import { randomInt } from 'node:crypto';
 import { spendable } from './public/market.mjs';
-import { archeryPrize, arrowsPerRound, boarding, bolts, boltTime, boltWait, coasterTime, drift, grid, lanes, laps, racePrize, racePrizeWait, rideSeats, ringPoints, sectorOf, sectors, tickets } from './public/park.mjs';
+import { archeryPrize, arrowsPerRound, boarding, bolts, boltTime, boltWait, coasterTime, drift, grid, lanes, laps, racePrize, racePrizeWait, rideSeats, ringPoints, sectorOf, sectors, tickets, wheelTime } from './public/park.mjs';
 import { attractions, nearRide, openPosition } from './public/world.mjs';
 import { gardenActors } from './garden.mjs';
 import { dropPassenger } from './riding.mjs';
+import { createKarts, kartsEvent, kartsView, leaveKarts, tossEvent, tossView, updateKarts } from './stalls.mjs';
 
 const chance = () => randomInt(1 << 24) / (1 << 24);
 /** A small unsteadiness of the hand, most often close to nothing. */
 const tremble = size => (chance() + chance() - 1) * size;
 const newRide = () => ({ phase: 'idle', seats: Array(rideSeats).fill(null), leavesAt: 0, startedAt: 0 });
-export const createFun = () => ({ changed: false, coaster: newRide(), race: { phase: 'idle', startsAt: 0, racers: new Map(), taken: bolts.map(() => 0), results: [] }, archery: new Map(), scores: new Map() });
+export const createFun = () => ({ changed: false, coaster: newRide(), wheel: newRide(), karts: createKarts(), toss: new Map(), race: { phase: 'idle', startsAt: 0, racers: new Map(), taken: bolts.map(() => 0), results: [] }, archery: new Map(), scores: new Map() });
 
 /** What everybody in the room may see of the attractions. */
-export const funView = ({ coaster, race, archery, scores }) => ({
-  coaster, race: { ...race, racers: Object.fromEntries([...race.racers].map(([id, { lap, mark, place }]) => [id, { lap, mark, place }])) },
+export const funView = ({ coaster, wheel, karts, toss, race, archery, scores }) => ({
+  coaster, wheel, karts: kartsView(karts), toss: tossView(toss), race: { ...race, racers: Object.fromEntries([...race.racers].map(([id, { lap, mark, place }]) => [id, { lap, mark, place }])) },
   archery: Object.fromEntries([...archery].map(([id, { lane, arrow, score, wind, hits, prize }]) => [id, { lane, arrow, score, wind, hits, prize }])),
   scores: [...scores.values()].sort((a, b) => b.best - a.best).slice(0, 6),
 });
@@ -42,8 +43,8 @@ function release(room, player, kind = player.fun?.kind) {
   room.fun.changed = true;
 }
 
-const rideLength = { coaster: () => coasterTime() };
-const rideNames = { coaster: 'Tàu' };
+const rideLength = { coaster: () => coasterTime(), wheel: () => wheelTime };
+const rideNames = { coaster: 'Tàu', wheel: 'Vòng quay' };
 function rideEvent(room, player, kind, mode, now) {
   const ride = room.fun[kind];
   if (mode === 'join') {
@@ -109,7 +110,7 @@ function archeryEvent(room, player, { mode, x, y }, now) {
   if (mode === 'shoot') {
     if (round.arrow >= arrowsPerRound || now < round.readyAt) return {};
     if (![x, y].every(value => Number.isFinite(value) && Math.abs(value) <= 4)) return { problem: 'Mũi tên này không hợp lệ.' };
-    const hit = { x: x + drift(round.wind, round.arrow) + tremble(.09), y: y + tremble(.09) }, points = ringPoints(hit.x, hit.y);
+    const hit = { x: x + drift(round.wind, round.arrow) + tremble(.1), y: y + tremble(.1) }, points = ringPoints(hit.x, hit.y);
     round.hits.push({ x: Math.round(hit.x * 1000) / 1000, y: Math.round(hit.y * 1000) / 1000, points });
     round.score += points;
     round.arrow++;
@@ -186,7 +187,9 @@ function updateRace(room, now, tools) {
   if (!race.racers.size) { race.phase = 'idle'; room.fun.changed = true; }
 }
 
-const events = { coaster: (room, player, message, now) => rideEvent(room, player, 'coaster', message.mode, now), archery: archeryEvent, race: raceEvent };
+const doors = room => ({ enter: (player, fun, spot) => enter(room, player, fun, spot), release: (player, kind) => release(room, player, kind) });
+const events = { wheel: (room, player, message, now) => rideEvent(room, player, 'wheel', message.mode, now),
+  karts: (room, player, message, now) => kartsEvent(room, player, message, now, doors(room)), toss: (room, player, message, now) => tossEvent(room, player, message, now, doors(room)), coaster: (room, player, message, now) => rideEvent(room, player, 'coaster', message.mode, now), archery: archeryEvent, race: raceEvent };
 /** Runs one request for an attraction. Returns { problem } or { save, shot, notice }. */
 export function funEvent(room, player, message, now) {
   if (typeof message.kind !== 'string' || !Object.hasOwn(events, message.kind)) return { problem: 'Trò này chưa mở.' };
@@ -198,6 +201,8 @@ export function funEvent(room, player, message, now) {
 /** tools: paid(player) after coins changed, tell(player, event). Returns true when the shared view changed. */
 export function updateFun(room, now, tools) {
   updateRide(room, 'coaster', now, tools);
+  updateRide(room, 'wheel', now, tools);
+  updateKarts(room, now, tools.seconds ?? .05, { ...tools, ...doors(room) });
   updateRace(room, now, tools);
   const { changed } = room.fun;
   room.fun.changed = false;
@@ -207,11 +212,11 @@ export function updateFun(room, now, tools) {
 export function quitFun(room, player, forGood) {
   const kind = player.fun?.kind;
   if (!kind) return;
-  if (kind === 'coaster') {
-    if (room.fun.coaster.phase === 'run' && !forGood) return;
-    unseat(room.fun.coaster, player);
-    if (forGood) room.fun.coaster.seats = room.fun.coaster.seats.map(id => id === player.id ? null : id);
-  } else if (kind === 'race') retire(room, player);
+  if (rideLength[kind]) {
+    if (room.fun[kind].phase === 'run' && !forGood) return;
+    unseat(room.fun[kind], player);
+  } else if (kind === 'karts') leaveKarts(room, player);
+  else if (kind === 'race') retire(room, player);
   else room.fun[kind].delete(player.id);
   release(room, player, kind);
 }

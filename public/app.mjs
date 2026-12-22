@@ -592,7 +592,7 @@ function tryHouse() {
 function tryFishing() {
   if (!self?.confirmed || sitting) return;
   if (!canFish(self.confirmed)) {
-    toast('Đi đến bờ hồ để thả cần.');
+    toast('Đi đến bờ hồ hoặc bờ biển để thả cần.');
     return;
   }
   stopMovement();
@@ -1090,11 +1090,11 @@ function drawCloset() {
     const sample=button('',()=>{previewItem=id;sound.play('wear');drawCloset();},'preview-item');
     sample.append(node('i',item.icon),node('b',item.label));
     row.append(sample);
-    const use=button(worn ? 'Cởi' : owned ? 'Mặc' : 'Mua · '+item.price+' xu',()=>{
+    const use=button(worn ? 'Cởi' : owned ? 'Mặc' : item.prize ? '⭕ Thắng ở Ném vòng' : 'Mua · '+item.price+' xu',()=>{
       previewItem=null;
       send('shop',worn ? {mode:'remove',slot:item.slot}:{mode:'wear',item:id});
     },'button small'+(owned?'':' primary'));
-    use.disabled=!owned && spendable(wallet)<item.price;
+    use.disabled=!owned && (item.prize || spendable(wallet)<item.price);
     row.append(use);options.append(row);
   }
 }
@@ -1245,6 +1245,8 @@ function lookAround(now, active, present) {
 const extras = createExtras({ element, node, button, send, toast, sound, startTrip, stopMovement, state: {
   get identity() { return identity; }, get self() { return self; }, get roster() { return roster; }, get wallet() { return wallet; },
   get region() { return region; }, get targetId() { return targetId; }, get garden() { return garden; }, closeTarget, get busy() { return dialog.open; },
+  /** Most attractions only exist in the 3D picture. */
+  get solid() { return Boolean(view); },
   time: () => serverTime(performance.now()), nearness,
   /** The place on the land under a point of the screen. An animal counts as the ground under its feet. */
   placeAt(x, y) {
@@ -1499,6 +1501,7 @@ function placePlayers(now, seconds, input) {
     active.push({ action: event.action, id: event.id, target: event.target, pose, elapsed });
   }
   const before = self && { x: self.x, y: self.y };
+  if (extras.steering) { extras.steer(input); input = { x: 0, y: 0 }; }
   const time = timeline.at(now), driver = self?.confirmed?.behind && sprites.get(self.confirmed.behind);
   // On the back seat the driver decides where to go.
   if (driver) Object.assign(self, (({ x, y }) => ({ x, y }))(driver.sample(time)));
@@ -1536,6 +1539,9 @@ function drawFlatWilds(now) {
     if (care) put(care, spot.x + 18, spot.y - 12, 15);
   });
   findSpots.forEach((spot, index) => { const { cycle, kind } = findAt(index, time); if (farm.taken[index] !== cycle) put(finds[kind].icon, spot.x, spot.y, 20); });
+  for (const { x, y } of extras.beach.castles) put('🏰', x, y, 26);
+  const ball = extras.ball(time);
+  if (ball) put('🏐', ball.x, ball.y - ball.high * 30, 22);
   for (const { kind, x, y } of extras.hunt.meat) if (kind) put('🥩', x, y, 24);
   herd.forEach(({ kind }, index) => { const spot = beastSpot(index, time); if (!spot.gone) put(beasts[kind].icon, spot.x, spot.y, beasts[kind].big ? 64 : 34); });
 }
@@ -1617,7 +1623,7 @@ function drawSolid(now, seconds, rawSeconds, active) {
   }
   view.render({ now, delta: seconds, rawDelta: rawSeconds, identity, players: drawnPlayers, garden, children: dialog.open ? [] : placeChildren(now),
     bots: seatedBots(), time: serverTime(now), farm, works, gestures: active, impacts, poops: poopEffects, reactions, speech, projectiles,
-    marketThrowing: marketThrowUntil > now, still: preferStill.matches, marks: showMarks, fun: extras.frame(now), hunt: extras.trail(now, serverTime(now)) });
+    marketThrowing: marketThrowUntil > now, still: preferStill.matches, marks: showMarks, fun: extras.frame(now), hunt: extras.trail(now, serverTime(now)), beach: { ...extras.beach, now: extras.ball(serverTime(now)) } });
 }
 const fishingSince = new Map();
 

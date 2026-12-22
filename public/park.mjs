@@ -1,4 +1,4 @@
-import { onTrack, paces, seeded, track, trackPoint } from './world.mjs';
+import { attractions, onTrack, paces, track, trackPoint } from './world.mjs';
 
 /** Tickets and prizes in xu. The server alone counts the points and pays. */
 export const tickets = { coaster: 2, archery: 2, race: 0, wheel: 1, karts: 2, toss: 2 };
@@ -88,7 +88,7 @@ const reachOf = [.65, .8, .95, 1.1, 1.25];
 export const drift = (wind, arrow) => wind * .95 * reachOf[arrow];
 export const ringPoints = (x, y) => Math.max(0, 10 - Math.floor(Math.hypot(x, y) * 10));
 /** Prize for a round of five arrows. */
-export const archeryPrize = score => score >= 45 ? 8 : score >= 39 ? 5 : score >= 32 ? 3 : score >= 24 ? 2 : score >= 14 ? 1 : 0;
+export const archeryPrize = score => score >= 48 ? 8 : score >= 46 ? 5 : score >= 42 ? 3 : score >= 35 ? 2 : score >= 26 ? 1 : 0;
 
 /* ---------- Bicycle race ---------- */
 
@@ -111,3 +111,66 @@ export function racePace(point, boosted) {
 }
 export const raceSpeed = paces.bike;
 export const sectorOf = point => Math.floor(onTrack(point).turn / (Math.PI * 2) * sectors) % sectors;
+
+/* ---------- Ferris wheel ---------- */
+
+export const cabins = 8;
+export const wheelTime = 45000;
+export const wheel = { x: 3060, y: 480, r: 5.4, hub: 6.7 };
+/** Turn of the wheel `ms` after the start: one slow lap that begins and ends gently. */
+export function wheelTurn(ms) {
+  const t = Math.max(0, Math.min(1, ms / wheelTime)), soft = .06;
+  const eased = t < soft ? t * t / (2 * soft) : t > 1 - soft ? 1 - soft - (1 - t) ** 2 / (2 * soft) : t - soft / 2;
+  return eased / (1 - soft) * Math.PI * 2;
+}
+/** Middle of a cabin in scene units from the foot of the wheel. Cabin 0 starts at the bottom. */
+export const cabinAt = (cabin, turn) => { const a = turn + cabin / cabins * Math.PI * 2; return { x: Math.sin(a) * wheel.r, h: wheel.hub - Math.cos(a) * wheel.r }; };
+export const cabinOf = seat => [0, 1, cabins - 1][Math.floor(seat / 2)];
+
+/* ---------- Bumper cars ---------- */
+
+export const arena = { left: 2562, top: 712, right: 2918, bottom: 888 };
+export const kartSize = 21;
+export const kartsWait = 10000;
+export const kartsRun = 60000;
+export const kartsLeast = 4;
+export const kartsPrize = 4;
+/** Bump: closing speed that counts as a hit. */
+export const bumpSpeed = 85;
+const kartPush = 470, kartDrag = 1.75;
+export const kartStarts = Array.from({ length: 6 }, (_, i) => { const a = i / 6 * Math.PI * 2 + .5; return { x: Math.round((arena.left + arena.right) / 2 + Math.cos(a) * 125), y: Math.round((arena.top + arena.bottom) / 2 + Math.sin(a) * 58), a: Math.atan2(-Math.cos(a), -Math.sin(a)) }; });
+/** One step of a car: it slides, so it answers softly. Used by the server and, for the own car, in the browser. */
+export function driveKart(kart, { x = 0, y = 0 } = {}, seconds) {
+  const long = Math.max(1, Math.hypot(x, y)), slow = Math.exp(-kartDrag * seconds);
+  kart.vx = (kart.vx + x / long * kartPush * seconds) * slow;
+  kart.vy = (kart.vy + y / long * kartPush * seconds) * slow;
+  kart.x += kart.vx * seconds; kart.y += kart.vy * seconds;
+  for (const [axis, speed, low, high] of [['x', 'vx', arena.left, arena.right], ['y', 'vy', arena.top, arena.bottom]]) {
+    if (kart[axis] < low + kartSize) { kart[axis] = low + kartSize; kart[speed] = Math.abs(kart[speed]) * .65; }
+    if (kart[axis] > high - kartSize) { kart[axis] = high - kartSize; kart[speed] = -Math.abs(kart[speed]) * .65; }
+  }
+  if (x || y) { const wish = Math.atan2(x, y); kart.a += Math.atan2(Math.sin(wish - kart.a), Math.cos(wish - kart.a)) * (1 - Math.exp(-7 * seconds)); }
+}
+/** Pushes two cars apart. Returns the one that rammed the other when it was hard enough. */
+export function bumpKarts(one, two) {
+  const dx = two.x - one.x, dy = two.y - one.y, far = Math.hypot(dx, dy) || 1;
+  if (far >= kartSize * 2) return null;
+  const nx = dx / far, ny = dy / far, ahead = one.vx * nx + one.vy * ny, back = -(two.vx * nx + two.vy * ny), closing = ahead + back, gap = (kartSize * 2 - far) / 2 + .1;
+  one.x -= nx * gap; one.y -= ny * gap; two.x += nx * gap; two.y += ny * gap;
+  if (closing <= 0) return null;
+  const push = closing * .9 + 40;
+  one.vx -= nx * push; one.vy -= ny * push; two.vx += nx * push; two.vy += ny * push;
+  return closing < bumpSpeed ? null : ahead >= back ? one : two;
+}
+
+/* ---------- Ring toss ---------- */
+
+/** Bottles on the table: x and depth in scene units from its middle. */
+export const bottles = Array.from({ length: 15 }, (_, i) => ({ x: (i % 5 - 2) * .52 + (Math.floor(i / 5) % 2) * .13, y: (Math.floor(i / 5) - 1) * .5 }));
+export const ringsPerGame = 5;
+/** Rings on bottles that win a plush animal. */
+export const ringsToWin = 3;
+export const ringCatch = .12;
+export const tossSpots = [-34, 0, 34].map(off => ({ x: attractions.toss.x + off, y: attractions.toss.y - 18 }));
+/** Paid instead when somebody owns every plush animal already. */
+export const tossComfort = 3;

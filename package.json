@@ -1,12 +1,13 @@
 {
   "name": "vuon-thu-tu-hoi",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "scripts": {
     "start": "node server.mjs",
     "test": "node --test",
     "smoke": "node scripts/smoke.mjs",
+    "economy": "node scripts/economy.mjs",
     "models": "node art3d/build-models.mjs",
     "build": "esbuild src3d/index.mjs --bundle --minify --format=esm --target=es2022 --outfile=public/game3d.js"
   },

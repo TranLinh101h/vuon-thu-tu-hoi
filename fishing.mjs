@@ -15,10 +15,23 @@ const catches = [
   { label: 'cá koi', icon: '🎏', category: 'fish', weight: 2 },
 ];
 
+const seaCatches = [
+  { label: 'chiếc dép', icon: '🩴', category: 'object', weight: 24 },
+  { label: 'chiếc ủng', icon: '🥾', category: 'object', weight: 20 },
+  { label: 'cái xô thủng', icon: '🪣', category: 'object', weight: 16 },
+  { label: 'cá nục', icon: '🐟', category: 'fish', weight: 14 },
+  { label: 'cá thu', icon: '🐟', category: 'fish', weight: 12 },
+  { label: 'mực', icon: '🦑', category: 'fish', weight: 9 },
+  { label: 'cá ngựa', icon: '🐴', category: 'fish', weight: 5 },
+];
+
 const totalWeight = catches.reduce((sum, item) => sum + item.weight, 0);
 
-export function pickCatch(roll = randomInt(totalWeight)) {
-  for (const { weight, ...item } of catches) {
+export const seaWeight = seaCatches.reduce((sum, item) => sum + item.weight, 0);
+export const pickSeaCatch = (roll = randomInt(seaWeight)) => pickCatch(roll, seaCatches);
+
+export function pickCatch(roll = randomInt(totalWeight), table = catches) {
+  for (const { weight, ...item } of table) {
     if (roll < weight) return { ...item, price: fishPrices[item.label] ?? 0 };
     roll -= weight;
   }

@@ -7,10 +7,10 @@ import { brotliCompress, constants, gzip } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { WebSocket, WebSocketServer } from 'ws';
 import { animals, canFish, closeActions, gardenActions, inGestureRange, move, nearby, openPosition,
-  nearestPond, roomCapacity, tables } from './public/world.mjs';
+  castSpot, roomCapacity, tables } from './public/world.mjs';
 import { cancelGame, gameAction, gameView, startGame, updateGame } from './rules.mjs';
 import { botNames, playBots } from './bots.mjs';
-import { pickCatch } from './fishing.mjs';
+import { pickCatch, pickSeaCatch } from './fishing.mjs';
 import { createGarden, gardenActors, gardenView, sellChild, startPoop, takeOffline, updateGarden, visitHouse } from './garden.mjs';
 
 import { explore, farmView, meetBeast, pickUp, sellGoods, tend } from './farming.mjs';
@@ -18,6 +18,8 @@ import { goodsCount } from './public/farm.mjs';
 import { carry, dropPassenger, hopOff, rideEvent } from './riding.mjs';
 import { isAway, seatedAt } from './whereabouts.mjs';
 import { createFun, funEvent, funView, heldBy, quitFun, updateFun } from './fun.mjs';
+import { beachView, buildCastle, createBeach, updateBeach } from './beachside.mjs';
+import { kartsMotion } from './stalls.mjs';
 import { createHunt, huntEvent, huntView, updateHunt } from './hunting.mjs';
 import { racePace } from './public/park.mjs';
 import { accounts, diceRound, diceView, fundRound, rollDice, settleRound, wager, wear } from './economy.mjs';
@@ -37,6 +39,9 @@ const assets = new Map([
   ['/park.mjs', ['park.mjs', 'text/javascript; charset=utf-8']],
   ['/hunt.mjs', ['hunt.mjs', 'text/javascript; charset=utf-8']],
   ['/hunter.mjs', ['hunter.mjs', 'text/javascript; charset=utf-8']],
+  ['/beach.mjs', ['beach.mjs', 'text/javascript; charset=utf-8']],
+  ['/beachgoer.mjs', ['beachgoer.mjs', 'text/javascript; charset=utf-8']],
+  ['/fair.mjs', ['fair.mjs', 'text/javascript; charset=utf-8']],
   ['/bikes.mjs', ['bikes.mjs', 'text/javascript; charset=utf-8']],
   ['/extras.mjs', ['extras.mjs', 'text/javascript; charset=utf-8']],
   ['/market.mjs', ['market.mjs', 'text/javascript; charset=utf-8']],
@@ -217,7 +222,7 @@ export function createGameServer({ lotoInterval = 4000, reconnectMs = 60000, bot
       if (rooms.size >= 40) return error(socket, 'Máy chủ đang đủ phòng.');
       const roomKey = token();
       room = {
-        key: roomKey, players: new Map(), chat: [], garden: createGarden(), fun: createFun(), hunt: createHunt(), taken: new Map(), tick: 0, round: 0, dirty: true,
+        key: roomKey, players: new Map(), chat: [], garden: createGarden(), fun: createFun(), hunt: createHunt(), beach: createBeach(), taken: new Map(), tick: 0, round: 0, dirty: true,
         tables: Object.fromEntries(Object.keys(tables).map(kind => [kind, {
           seats: new Set(), bots: new Map(), ticketCounts: {}, game: null, nextBotAt: 0,
         }])),
@@ -240,7 +245,7 @@ export function createGameServer({ lotoInterval = 4000, reconnectMs = 60000, bot
     socket.player = player;
     room.dirty = true;
     send(socket, { type: 'welcome', time: Date.now(), room: room.key, session: player.session, id: player.id,
-      account: player.account, wallet: player.wallet, players: roster(room), chat: room.chat, tables: viewFor(room, player), garden: gardenView(room.garden), farm: farmView(room), fun: funView(room.fun), hunt: huntView(room.hunt) });
+      account: player.account, wallet: player.wallet, players: roster(room), chat: room.chat, tables: viewFor(room, player), garden: gardenView(room.garden), farm: farmView(room), fun: funView(room.fun), hunt: huntView(room.hunt), beach: beachView(room.beach) });
   }
 
   function leave(room, player, table) {
@@ -505,6 +510,14 @@ export function createGameServer({ lotoInterval = 4000, reconnectMs = 60000, bot
         if (result.notice) send(socket, { type: 'notice', message: result.notice });
         return;
       }
+      if (message.type === 'castle') {
+        if (isAway(room, player) || player.ride) return error(socket, 'Xuống bãi cát trước nhé.');
+        const result = buildCastle(room, player, now);
+        if (result.problem) return error(socket, result.problem);
+        if (result.work) broadcast(room, { type: 'work', id: player.id, ...result.work });
+        if (result.notice) send(socket, { type: 'notice', message: result.notice });
+        return;
+      }
       if (message.type === 'house' || message.type === 'poop') {
         if (Object.values(room.tables).some(table => table.seats.has(player.id))) {
           return error(socket, 'Rời bàn trước nhé.');
@@ -625,12 +638,12 @@ export function createGameServer({ lotoInterval = 4000, reconnectMs = 60000, bot
         player.carryingBucket = false;
         if (player.gestureUntil > now) return error(socket, 'Chờ bạn thú thực hiện xong hành động.');
         if (!canFish(player) || Object.values(room.tables).some(table => table.seats.has(player.id))) {
-          return error(socket, 'Hãy đến bờ hồ để câu cá.');
+          return error(socket, 'Hãy đến bờ hồ hoặc bờ biển để câu cá.');
         }
         if (!player.castAt) {
           player.castAt = now + (fishingMs ?? randomInt(2500, 4300));
           player.input = { ...player.input, x: 0, y: 0 };
-          player.facing = player.x > nearestPond(player).x ? -1 : 1;
+          player.facing = player.x > castSpot(player).x ? -1 : 1;
           room.dirty = true;
         }
         return;
@@ -657,6 +670,12 @@ export function createGameServer({ lotoInterval = 4000, reconnectMs = 60000, bot
         return;
       }
       if (message.type === 'input') {
+        if (player.fun?.kind === 'karts') {
+          if (![message.x, message.y].every(value => Number.isFinite(value) && Math.abs(value) <= 1) || !Number.isSafeInteger(message.sequence) || message.sequence <= player.input.sequence) return;
+          player.input = { ...player.input, x: 0, y: 0, sequence: message.sequence };
+          player.steer = { x: message.x, y: message.y };
+          return;
+        }
         if (player.behind || heldBy(player) || player.gestureUntil > now || room.garden.visitors.includes(player.id) || Object.values(room.tables).some(t => t.seats.has(player.id))) return;
         if ((message.x || message.y) && player.input.at && now - player.input.at < 15) return;
         if (![message.x, message.y].every(value => Number.isFinite(value) && Math.abs(value) <= 1) ||
@@ -730,7 +749,7 @@ export function createGameServer({ lotoInterval = 4000, reconnectMs = 60000, bot
         }
         if (player.castAt && now >= player.castAt) {
           player.castAt = 0;
-          const caught = pickCatch();
+          const caught = castSpot(player).sea ? pickSeaCatch() : pickCatch();
           player.wallet.hand = caught;
           bank.save();
           walletUpdate(player);
@@ -741,8 +760,10 @@ export function createGameServer({ lotoInterval = 4000, reconnectMs = 60000, bot
         }
       }
       carry(room);
-      if (updateFun(room, now, { paid: player => { bank.save(); walletUpdate(player); }, tell: (player, event) => send(player.socket, event) })) funUpdate(room);
+      if (updateFun(room, now, { paid: player => { bank.save(); walletUpdate(player); }, tell: (player, event) => send(player.socket, event), seconds: advance / 1000 })) funUpdate(room);
+      if (room.fun.karts.phase === 'run' && !(room.tick % 2)) { broadcast(room, kartsMotion(room.fun.karts, now)); room.fun.karts.bumps = []; }
       if (updateHunt(room, now)) huntUpdate(room);
+      if (updateBeach(room, now)) broadcast(room, { type: 'beach', ...beachView(room.beach) });
       const dice = room.tables.baucua;
       if (dice.game) {
         if (dice.game.phase === 'result' && now >= dice.game.deadline) {

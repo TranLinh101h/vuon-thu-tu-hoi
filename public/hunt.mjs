@@ -7,8 +7,8 @@ export const arrowPack = 5;
 export const quiver = 99;
 /** Arrows needed for one animal. What its meat sells for stands in farm.mjs. */
 export const toughness = { turtle: 1, hedgehog: 1, monkey: 2, deer: 2, boar: 3, buffalo: 5, bear: 6, giraffe: 6, elephant: 8 };
-/** A new animal walks out of the forest after this time. */
-export const backAfter = { turtle: 120000, hedgehog: 120000, monkey: 120000, deer: 120000, boar: 120000, buffalo: 120000, bear: 120000, giraffe: 120000, elephant: 120000 };
+/** A new animal walks out of the forest after this time, the big ones take longer. */
+export const backAfter = { turtle: 120000, hedgehog: 120000, monkey: 120000, deer: 120000, boar: 120000, buffalo: 300000, bear: 300000, giraffe: 300000, elephant: 300000 };
 export const arrowReach = 400;
 export const arrowSpeed = 900;
 export const reload = 650;

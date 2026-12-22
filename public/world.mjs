@@ -51,12 +51,22 @@ export function inGestureRange(from, to) {
 
 const waterDistance = (water, point) => Math.hypot((point.x - water.x) / water.rx, (point.y - water.y) / water.ry);
 export const nearestPond = point => waterDistance(pond, point) <= waterDistance(lake, point) ? pond : lake;
+/** Where the float lands. */
+export function castSpot(point) {
+  if (!byTheSea(point)) { const water = nearestPond(point), far = water === lake ? .68 : .42; return { x: water.x + (point.x - water.x) * far, y: water.y + (point.y - water.y) * far }; }
+  const { x, y } = point, far = Math.hypot(x - island.x, y - island.y) || 1;
+  if (point.ride === 'boat') return { x: x + (point.facing || 1) * 78, y: y + 34, sea: true };
+  if (onPier(point)) return y > pier.bottom - 60 ? { x, y: y + 95, sea: true } : { x: pier.x + (x < pier.x ? -115 : 115), y: y + 12, sea: true };
+  return far <= island.r ? { x: island.x + (x - island.x) / far * (island.r + 65), y: island.y + (y - island.y) / far * (island.r + 65), sea: true } : { x, y: shoreline(x) + 68, sea: true };
+}
 export function pondDistance(point) {
   return Math.min(...ponds.map(water => waterDistance(water, point)));
 }
 
+/** Dry feet close to the sea: on the sand, on the pier or in a boat. */
+const byTheSea = point => point.y > 1600 && (point.ride === 'boat' || !inSea(point) && (onPier(point) ? point.y > shoreline(point.x) + 20 : point.y < shoreline(point.x) && shoreline(point.x) - point.y < 95 || Math.hypot(point.x - island.x, point.y - island.y) > island.r - 60 && Math.hypot(point.x - island.x, point.y - island.y) <= island.r));
 export function canFish(point) {
-  return waterDistance(pond, point) <= 1.57 || waterDistance(lake, point) <= 1.36;
+  return waterDistance(pond, point) <= 1.57 || waterDistance(lake, point) <= 1.36 || byTheSea(point);
 }
 
 const segmentDistance = (x, y, [ax, ay], [bx, by]) => {
@@ -120,7 +130,7 @@ export function canSail(x, y) {
 export const attractions = {
   coaster: { label: 'Tàu siêu tốc', icon: '🎢', x: 2720, y: 165, yard: [2340, -250, 3100, 110] },
   archery: { label: 'Bắn cung', icon: '🎯', x: 2520, y: 640, sign: [2340, 600], yard: [2400, 300, 2640, 585] },
-  toss: { label: 'Ném vòng', icon: '⭕', x: 2190, y: 545, yard: [2130, 440, 2250, 490] },
+  toss: { label: 'Ném vòng', icon: '⭕', x: 2190, y: 545, sign: [2078, 500], yard: [2130, 440, 2250, 490] },
   wheel: { label: 'Vòng quay', icon: '🎡', x: 3060, y: 575, yard: [2970, 450, 3150, 510] },
   karts: { label: 'Xe điện đụng', icon: '🚗', x: 2505, y: 800, yard: [2540, 690, 2940, 910] },
   race: { label: 'Đua xe đạp', icon: '🚴', x: 2680, y: 965 },

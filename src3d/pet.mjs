@@ -322,6 +322,7 @@ const acts = {
     const { target } = out, fast = act.quick ? 1 : 0;
     target.legL[0] = target.legR[0] = -1.35;
     target.armL = [-.9 - fast * 1.9, 0, -.25 * fast]; target.armR = [-.9 - fast * 1.9, 0, .25 * fast];
+    if (act.driving) { target.armL = [-1.2, 0, .25]; target.armR = [-1.2, 0, -.25]; }
     target.head[2] = Math.sin(time / 90) * .06 * fast; out.mood ??= fast ? 'happy' : undefined; out.lift = -.1;
   },
   /** Bow in the left paw. `pull` is how far the string is drawn. */
@@ -329,6 +330,12 @@ const acts = {
     const { target } = out, pull = act.pull ?? .4;
     target.armL = [-1.55, 0, -.1]; target.armR = [-1.5, 0, -.35 - pull * .3]; target.hips[1] = -.35; target.head[1] = .3; target.legL[2] = -.12; target.legR[2] = .12;
     out.rate = 24;
+  },
+  row(out, time, pet, act) {
+    const { target } = out, pull = Math.sin(act.stroke);
+    target.armL = [-1.25 + pull * .45, 0, .1]; target.armR = [-1.25 + pull * .45, 0, -.1];
+    target.legL = [-1.45, 0, -.16]; target.legR = [-1.45, 0, .16]; target.hips[0] = pull * .16; target.head[0] = -pull * .1;
+    out.rate = 18;
   },
   perch(out, time) {
     const { target } = out;

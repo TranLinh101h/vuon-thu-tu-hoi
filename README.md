@@ -44,7 +44,11 @@ Lại gần một trò rồi bấm nút hiện ra. Máy chủ tính điểm và 
 - **Bắn cung** (2 xu, thưởng 0–8 xu): năm mũi tên. Kéo để ngắm, thả để bắn. Gió làm tên lệch, mũi sau lệch nhiều hơn mũi trước.
 - **Đua xe đạp** (miễn phí): hai vòng, nhặt ⚡ để tăng tốc, tránh bùn. Có từ hai người thì người về nhất được 5 xu, mỗi hồ sơ 5 phút một lần.
 
-Giá vé, điểm và đường ray nằm trong `public/park.mjs`, luật chơi nằm trong `fun.mjs`.
+- **Vòng quay** (1 xu): sáu chỗ, quay một vòng khoảng 45 giây, nhìn được cả bản đồ.
+- **Xe điện đụng** (2 xu, thắng được 4 xu): lái bằng cần điều khiển hoặc phím mũi tên, lao vào xe khác để tính điểm trong 60 giây. Thiếu người thì có xe máy lái cho đủ 4 xe.
+- **Ném vòng** (2 xu): năm vòng, trúng từ ba cổ chai được một thú bông đội đầu ngẫu nhiên chưa có. Đủ bộ rồi thì nhận 3 xu. Thú bông không bán ở cửa hàng.
+
+Bản 2D dự phòng chỉ có đua xe đạp. Giá vé, điểm và đường ray nằm trong `public/park.mjs`, luật chơi nằm trong `fun.mjs` và `stalls.mjs`.
 
 ### Săn thú
 
@@ -54,6 +58,20 @@ Giá vé, điểm và đường ray nằm trong `public/park.mjs`, luật chơi 
 - Con vừa được cho ăn thì 30 giây sau mới bắn được. Mỗi loài luôn còn ít nhất một con, trừ gấu nâu vì cả rừng chỉ có một con. Tên bắn vào những con này được trả lại.
 
 Số mũi tên và thời gian thú quay lại nằm trong `public/hunt.mjs`, giá thịt nằm trong `public/farm.mjs`, luật săn nằm trong `hunting.mjs`.
+
+### Bãi biển
+
+- Xuống nước là bơi. Đồ mới ở cửa hàng: phao vịt, ván lướt sóng, quần bơi, mũ rơm, kính râm.
+- Nhặt vỏ sò và sao biển trên cát, bán ở quầy như đồ rừng (2 và 3 xu).
+- Câu cá biển ở mép nước, trên cầu gỗ hoặc trên thuyền: cá nục, cá thu, mực, cá ngựa.
+- **Thuyền** nằm ở cuối cầu gỗ và quanh đảo, chở thêm được một bạn. Gần bờ thì bấm "Xuống thuyền" để lên bờ.
+- **Bóng chuyền**: đứng vào vòng đỏ nơi bóng rơi để đánh trả. **Lâu đài cát**: đắp năm lần là xong, cả nhóm đắp chung được, sau 5 phút sóng cuốn đi. Hai trò này không có xu.
+
+Sân bóng, bến thuyền và lâu đài nằm trong `public/beach.mjs`, luật chơi nằm trong `beachside.mjs`.
+
+### Cân bằng xu
+
+`npm run economy` cho một người chơi giả lập chơi từng hoạt động bằng luật thật của máy chủ và in ra số xu mỗi 10 phút. `test/balance.test.mjs` giữ cho săn thú và khu vui chơi không kiếm nhanh hơn trồng cây. Đổi giá xong thì chạy lại lệnh này.
 
 ## Chạy trên Mac
 
@@ -80,8 +98,8 @@ Nếu tải gói ZIP, giải nén và chạy hai lệnh npm bên trong thư mụ
 - Đi đến cửa **Nhà tình yêu**, bấm nút hoặc nhấn E. Khi hai người cùng vào, nhà hiện trái tim trong 3 giây rồi cả hai bước ra cùng một bé con. Bé đi theo người gần hơn trong hai người đó và biến mất khi một trong hai mất kết nối. Mỗi cặp có tối đa 10 bé. Bé đầu đàn đi theo người gần hơn trong cặp, các bé sau đi nối đuôi. Các bé chờ ngoài cửa khi cha hoặc mẹ vào nhà. Người chơi và các bé có thể đi xuyên qua nhau khi gặp trên đường. Bé mới giống người vào trước trong lượt đó. Khi đã đủ 10 bé, hai người vẫn có thể vào nhà.
 - Nút **Đi ỉa** ở góc phải tạo hoạt ảnh tại chỗ. Đống phân xuất hiện sau hoạt ảnh và tồn tại 15 giây.
 - Hồ sơ mới nhận **15 xu Meo Meo**. Lô tô thu theo số vé thực mua. Xì dách và Tiến lên chỉ cộng/trừ vào kết quả cuối ván. Khi chơi bài, ví giữ đủ số xu có thể thua: Tiến lên 5 xu, Xì dách 10 xu mỗi dân và nhà cái 10 xu cho mỗi tụ đối diện. Bầu cua trừ đúng tiền đặt ở từng cửa. Ván bị hủy hoàn tiền vé và giải phóng xu đang giữ.
-- Bảng giá thu mua theo xu mỗi con gồm cá rô 3, cá trê 4, cá chép 5, cá diếc 5, cá lóc 7, cá sặc 8, cá bống 10 và cá koi 15. Cha hoặc mẹ có thể đến quầy, chọn một bé để gửi và nhận **5 xu**. Bé rời đàn sau khi giao.
-- Mở **Phòng thay đồ**, chọn mũ/nón, đồ đeo mặt, áo, quần hoặc đồ đeo lưng (36 món). Chạm món đồ để xem thử. Bấm **Mua** để trả xu và mặc ngay. Có thể cởi hoặc mặc lại đồ đã mua miễn phí.
+- Bảng giá thu mua theo xu mỗi con gồm cá rô 3, cá trê 4, cá chép 5, cá diếc 5, cá lóc 7, cá sặc 8, cá bống 10 và cá koi 15. Cá biển gồm cá nục 3, cá thu 5, mực 7 và cá ngựa 13. Cha hoặc mẹ có thể đến quầy, chọn một bé để gửi và nhận **5 xu**. Bé rời đàn sau khi giao.
+- Mở **Phòng thay đồ**, chọn mũ/nón, đồ đeo mặt, áo, quần hoặc đồ đeo lưng (47 món, trong đó 6 thú bông chỉ thắng được ở Ném vòng). Chạm món đồ để xem thử. Bấm **Mua** để trả xu và mặc ngay. Có thể cởi hoặc mặc lại đồ đã mua miễn phí.
 - Hồ sơ lưu ví, món cầm tay, xô cá và tủ đồ trên máy chạy game trong `data/accounts.json`. Phòng và ván hiện tại dùng bộ nhớ. Mã hồ sơ được ghi nhớ theo địa chỉ web trong trình duyệt. Dùng **Mã hồ sơ** khi muốn chuyển máy hoặc khi địa chỉ ngrok đổi. Giữ mã riêng như mật khẩu. Khi chuyển server, cần mang theo tệp tài khoản riêng của mình.
 
 ## Mời bạn ở ngoài mạng

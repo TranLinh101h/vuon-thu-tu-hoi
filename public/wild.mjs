@@ -1,5 +1,6 @@
 import { finds } from './farm.mjs';
-import { canMove, regions, seeded } from './world.mjs';
+import { inCourt } from './beach.mjs';
+import { canMove, inSea, pier, regions, seeded } from './world.mjs';
 
 /** `big` animals tower over the pets. `likes` is the food that earns a gift. */
 export const beasts = {
@@ -41,9 +42,10 @@ export const findSpots = (() => {
   for (const [kind, { region }] of Object.entries(finds)) {
     if (!region) continue;
     const home = regions[region];
-    for (let tries = 0, made = 0; made < 9 && tries < 400; tries++) {
+    for (let tries = 0, made = 0; made < (region === 'beach' ? 5 : 9) && tries < 400; tries++) {
       const angle = next() * Math.PI * 2, far = 60 + next() * 400;
       const x = Math.round(home.x + Math.cos(angle) * far), y = Math.round(home.y + Math.sin(angle) * far);
+      if (region === 'beach' && (y < 1450 || inSea({ x, y }) || inCourt({ x, y }, 20) || Math.abs(x - pier.x) < 50)) continue;
       if (!canMove(x, y) || list.some(spot => Math.hypot(spot.x - x, spot.y - y) < 70)) continue;
       list.push({ x, y, kind, region });
       made++;

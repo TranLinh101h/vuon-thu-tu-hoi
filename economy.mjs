@@ -46,6 +46,7 @@ export function wear(wallet, itemId) {
   if (!Object.hasOwn(wardrobe, itemId)) return 'Trang phục không tồn tại.';
   const item = wardrobe[itemId];
   if (!wallet.owned.includes(itemId)) {
+    if (item.prize) return 'Món này chỉ thắng được ở quầy ném vòng.';
     if (spendable(wallet) < item.price) return 'Bạn chưa đủ xu để mua món này.';
     wallet.coins -= item.price;
     wallet.owned.push(itemId);

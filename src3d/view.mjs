@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { botAnimals, closeActions, gardenActions, loveHouse, inSea, nearestPond, poopDuration, tables } from '../public/world.mjs';
+import { botAnimals, closeActions, gardenActions, loveHouse, inSea, castSpot, poopDuration, tables } from '../public/world.mjs';
 import { market } from '../public/market.mjs';
 import { loadLibrary } from './library.mjs';
 import { clock } from './materials.mjs';
@@ -14,6 +14,7 @@ import { createTable } from './table.mjs';
 import { grips, itemKit } from './items.mjs';
 import { createLabels } from './labels.mjs';
 import { createBike, saddles } from './bikes.mjs';
+import { afloat, boatSeats, createBeachScene, createBoat } from './beach.mjs';
 import { createHunting } from './hunt.mjs';
 import { createPark } from './park.mjs';
 import { childScale, fromX, fromZ, petScale, stool, toX, toZ, unit } from './layout.mjs';
@@ -58,8 +59,9 @@ export async function createView({ canvas, overlay, stage, still }) {
   const wilds = createWilds(library, scene, effects, { detail: modest ? .6 : 1 });
   const farmland = createFarmland(library, scene);
   const creatures = createCreatures(library, scene);
-  const park = createPark(library, scene);
+  const park = createPark(library, scene, effects);
   const hunting = createHunting(library, scene, items, effects);
+  const beach = createBeachScene(scene, effects);
   const labels = createLabels(overlay);
   const vendor = new Pet(library, 'panda', { seed: 3, lite: true });
   vendor.root.scale.setScalar(petScale); vendor.root.position.set(toX(market.x), .4, toZ(market.y) - .72);
@@ -140,7 +142,7 @@ export async function createView({ canvas, overlay, stage, still }) {
 
   const gaze = new THREE.Vector3(), tilt = new THREE.Vector3(0, 1, 0), level3 = new THREE.Vector3(0, 1, 0);
   function follow(delta, focusOn, close) {
-    if (eye.filming) { Object.assign(eye, { filming: false, ready: false, reach: undefined, tilt: 0 }); camera.fov = 30; camera.updateProjectionMatrix(); }
+    if (eye.filming) { Object.assign(scene.fog, { near: 24, far: 46 }); Object.assign(eye, { filming: false, ready: false, reach: undefined, tilt: 0 }); camera.fov = 30; camera.updateProjectionMatrix(); }
     const roomy = view.height > 520;
     const base = focusOn ? (roomy ? 15 : 11.2) : 20;
     const distance = close ? base * .7 : base;
@@ -163,6 +165,7 @@ export async function createView({ canvas, overlay, stage, still }) {
     camera.position.lerp(shot.eye, ease);
     gaze.lerp(shot.look, ease); tilt.lerp(shot.up ?? level3, ease).normalize();
     camera.up.copy(tilt); camera.lookAt(gaze); camera.up.set(0, 1, 0);
+    Object.assign(scene.fog, shot.far ? { near: 48, far: 118 } : { near: 24, far: 46 });
     if (camera.fov !== shot.fov) { camera.fov = shot.fov; camera.updateProjectionMatrix(); }
     camera.updateMatrixWorld();
     const middle = shot.reach ? shot.eye : shot.look;
@@ -196,8 +199,12 @@ export async function createView({ canvas, overlay, stage, still }) {
     if (player.fishing) return { kind: 'fish', time: now - player.fishingSince };
     if (player.seat) return { kind: 'sit', time: now };
     if (player.fun?.kind === 'coaster') return { kind: 'whee', time: now, quick: frame.fun?.state?.coaster.phase === 'run' && park.speed > 3.4 };
+    if (player.fun?.kind === 'wheel') return { kind: 'whee', time: now };
+    if (player.fun?.kind === 'karts') return { kind: 'whee', time: now, driving: true };
+    if (player.fun?.kind === 'toss') return { kind: player.id === frame.identity && frame.fun?.pull === 1 ? 'aim' : 'free', time: now, heading: Math.PI };
     if (player.fun?.kind === 'archery') return { kind: 'aim', time: now, pull: player.id === frame.identity ? frame.fun?.pull : .5, heading: Math.PI };
     if (player.behind) return { kind: 'perch', time: now };
+    if (player.ride === 'boat') return { kind: 'row', time: now, stroke: rides.get(player.id)?.stroke ?? 0 };
     if (player.ride && !inSea(player)) return { kind: 'ride', time: now, turn: (rides.get(player.id)?.spin ?? 0) * .45, quick: player.speed > .6 };
     const mine = player.id === frame.identity && frame.hunt.aim;
     if (player.bow && (mine || !player.speed)) return { kind: 'aim', time: now, pull: mine ? 1 : .1, still: true, heading: mine ? Math.atan2(mine.x, mine.y) : undefined };
@@ -213,7 +220,7 @@ export async function createView({ canvas, overlay, stage, still }) {
   }
 
   function equip(pet, act, player) {
-    const want = act.kind === 'fish' ? 'rod' : act.kind === 'bonk' ? 'club' : act.kind === 'pour' ? 'can' : act.kind === 'aim' || player.bow ? 'bow' : act.kind === 'carry' || act.kind === 'haul' ? player.carrying : '';
+    const want = act.kind === 'fish' ? 'rod' : act.kind === 'bonk' ? 'club' : act.kind === 'pour' ? 'can' : act.kind === 'aim' && player.fun?.kind !== 'toss' || player.bow ? 'bow' : act.kind === 'carry' || act.kind === 'haul' ? player.carrying : '';
     if (pet.gear === want) return;
     pet.gear = want;
     pet.hold(!want ? null : want === 'rod' ? grips.rod(items.rod.clone()) : want === 'club' ? grips.club(items.club.clone()) : want === 'can' ? grips.can(items.can.clone()) : want === 'bow' ? grips.bow(items.bow.clone()) :
@@ -235,8 +242,7 @@ export async function createView({ canvas, overlay, stage, still }) {
     const cast = Math.min(1, Math.max(0, (now - player.fishingSince - 260) / 420));
     pet.root.updateWorldMatrix(false, true);
     const tip = pet.held.localToWorld(new THREE.Vector3(0, 1.24, 0));
-    const pond = nearestPond(player), far = pond.rx > 150 ? .68 : .42;
-    const bx = toX(pond.x + (player.x - pond.x) * far), bz = toZ(pond.y + (player.y - pond.y) * far);
+    const spot = castSpot(player), bx = toX(spot.x), bz = toZ(spot.y);
     const nibble = Math.sin(now / 260) * .02 + (Math.sin(now / 900) > .8 ? Math.sin(now / 45) * .03 : 0);
     const end = new THREE.Vector3(tip.x + (bx - tip.x) * cast, tip.y + (.06 + nibble - tip.y) * cast + Math.sin(cast * Math.PI) * .5, tip.z + (bz - tip.z) * cast);
     const at = line.rope.geometry.attributes.position;
@@ -266,10 +272,31 @@ export async function createView({ canvas, overlay, stage, still }) {
     bike.root.rotation.set(0, pet.turn, -lean, 'YXZ');
     pet.root.position.set(x - Math.sin(pet.turn) * saddles.driver.back, saddles.driver.up, z - Math.cos(pet.turn) * saddles.driver.back);
   }
+  /** Floats the boat under its rower. The oars follow the distance covered. */
+  function sail(pet, player, x, z, now) {
+    let boat = rides.get(player.id);
+    if (boat?.id !== 'boat') { boat?.dispose(); boat = createBoat(); scene.add(boat.root); rides.set(player.id, boat); boat.at = { x, z }; }
+    const far = Math.hypot(x - boat.at.x, z - boat.at.z);
+    boat.at = { x, z };
+    if (far < 3) boat.roll(far);
+    boat.turn = player.fishing ? boat.turn ?? pet.turn : pet.turn;
+    boat.root.position.set(x, afloat + Math.sin(now / 700) * .03, z);
+    boat.root.rotation.y = boat.turn;
+    boat.row(now);
+    pet.root.position.set(x + Math.sin(boat.turn) * boatSeats.driver.front, boatSeats.driver.up + Math.sin(now / 700) * .03, z + Math.cos(boat.turn) * boatSeats.driver.front);
+    if (player.speed > .4 && (boat.wake ?? 0) < now) { boat.wake = now + 150; effects.burst(x - Math.sin(boat.turn) * 1.3, .05, z - Math.cos(boat.turn) * 1.3, ['#ffffff', '#c8f0ff'], 2); }
+  }
   function perch(player) {
     const pet = actors.get(player.id), lead = actors.get(player.behind), entry = drawn.find(item => item.player === player);
     if (!lead) return;
-    const { x, z } = rides.get(player.behind)?.at ?? { x: entry.x, z: entry.z };
+    const boat = rides.get(player.behind);
+    if (boat?.id === 'boat') {
+      pet.heading = pet.turn = boat.turn + Math.PI;
+      pet.root.position.set(boat.at.x + Math.sin(boat.turn) * boatSeats.passenger.front, boatSeats.passenger.up, boat.at.z + Math.cos(boat.turn) * boatSeats.passenger.front);
+      Object.assign(entry, { x: pet.root.position.x, z: pet.root.position.z, height: 0 });
+      return;
+    }
+    const { x, z } = boat?.at ?? { x: entry.x, z: entry.z };
     pet.heading = pet.turn = lead.turn;
     pet.root.position.set(x - Math.sin(lead.turn) * saddles.passenger.back, saddles.passenger.up, z - Math.cos(lead.turn) * saddles.passenger.back);
     Object.assign(entry, { x: pet.root.position.x, z: pet.root.position.z, height: saddles.passenger.up });
@@ -289,7 +316,7 @@ export async function createView({ canvas, overlay, stage, still }) {
       const x = toX(seat ? seat.x : player.x), z = toZ(seat ? seat.y : player.y);
       const act = actFor(player, frame), swims = act.kind === 'swim';
       const height = seat ? .24 : swims ? -.5 : 0;
-      if (player.fishing) pet.heading = Math.atan2(nearestPond(player).x - player.x, nearestPond(player).y - player.y);
+      if (player.fishing) { const spot = castSpot(player); pet.heading = Math.atan2(spot.x - player.x, spot.y - player.y); }
       else if (seat) pet.heading = seat.heading;
       else if (act.heading !== undefined) pet.heading = act.heading;
       else if (player.fun?.kind === 'race' && !player.fun.free) pet.heading = Math.PI / 2;
@@ -302,13 +329,14 @@ export async function createView({ canvas, overlay, stage, still }) {
       pet.root.position.set(x, height, z);
       if (ride) { pet.root.position.copy(ride.position); park.orient(pet.root, ride.rails); pet.heading = pet.turn = 0; } else pet.root.quaternion.identity();
       pet.root.visible = !(ride && player.id === identity && frame.fun?.seatView);
-      pet.update(delta, now, { ...act, speed: seat || ['fish', 'ride', 'perch', 'swim', 'whee', 'aim'].includes(act.kind) ? 0 : player.speed });
+      pet.update(delta, now, { ...act, speed: seat || ['fish', 'row', 'ride', 'perch', 'swim', 'whee', 'aim'].includes(act.kind) ? 0 : player.speed });
       if (act.kind === 'ride') { rolling.add(player.id); pedal(pet, player, x, z); }
-      if (ride) { drawn.push({ player, x: ride.position.x, z: ride.position.z, height: ride.position.y }); continue; }
-      if (!swims) contact.add(x, z, act.kind === 'ride' ? .7 : .46 - pet.lift * .2);
-      else if (player.speed > .1 && (pet.dustAt ?? 0) < now) { pet.dustAt = now + 170; effects.burst(x, .1, z, ['#ffffff', '#c8f0ff'], 3); }
+      if (player.ride === 'boat') { rolling.add(player.id); sail(pet, player, x, z, now); }
+      if (ride) { drawn.push({ player, x: ride.position.x, z: ride.position.z, height: ride.position.y, hits: ride.hits }); continue; }
+      if (!swims && !inSea(player)) contact.add(x, z, act.kind === 'ride' ? .7 : .46 - pet.lift * .2);
+      else if (swims && player.speed > .1 && (pet.dustAt ?? 0) < now) { pet.dustAt = now + 170; effects.burst(x, .1, z, ['#ffffff', '#c8f0ff'], 3); }
       if (player.fishing) { fishing.add(player.id); fishingLine(pet, player, now); }
-      if (!swims && !player.behind && player.speed > .5 && (pet.dustAt ?? 0) < now) { pet.dustAt = now + 190; effects.dust(x, z); }
+      if (!swims && !player.behind && player.ride !== 'boat' && player.speed > .5 && (pet.dustAt ?? 0) < now) { pet.dustAt = now + 190; effects.dust(x, z); }
       drawn.push({ player, x, z, height: act.kind === 'ride' ? saddles.driver.up : height });
     }
     for (const { player } of drawn) if (player.behind) perch(player);
@@ -322,6 +350,14 @@ export async function createView({ canvas, overlay, stage, still }) {
       pet.root.position.set(toX(spot.x), .24, toZ(spot.y));
       pet.update(delta, now, { kind: 'sit', time: now });
       contact.add(toX(spot.x), toZ(spot.y), .4);
+    }
+    // Machines at the wheel of bumper cars.
+    for (const car of park.cars) if (car.bot) {
+      alive.add(car.id);
+      const pet = actor(actors, car.id, car.animal, { lite: true }, petScale), ride = park.seat({ id: car.id, fun: { kind: 'karts' } });
+      pet.root.position.copy(ride.position); park.orient(pet.root, ride.rails); pet.heading = pet.turn = 0;
+      pet.update(delta, now, { kind: 'whee', time: now, driving: true });
+      drawn.push({ player: { id: car.id, name: car.name, bot: true }, x: ride.position.x, z: ride.position.z, height: ride.position.y, hits: car.hits });
     }
     sweep(actors, alive);
     const small = new Set();
@@ -362,6 +398,7 @@ export async function createView({ canvas, overlay, stage, still }) {
       return true;
     });
     farmland.update(now, frame.time, eye, frame.farm, new Map(players.map(player => [player.id, player.name])), identity);
+    beach.update(now, eye, frame.beach, contact);
     wilds.update(delta, now, eye, still.matches, camera);
     contact.end();
   }
@@ -396,9 +433,10 @@ export async function createView({ canvas, overlay, stage, still }) {
   function overlays(frame) {
     labels.begin();
     const { now, identity } = frame;
-    for (const { player, x, z, height } of drawn) {
+    for (const { player, x, z, height, hits } of drawn) {
       const spot = project(x, height + 1.52, z);
       if (!spot.seen) continue;
+      if (hits !== undefined) labels.place('hits' + player.id, project(x, height + 1.95, z), '💥 ' + hits);
       labels.name(player, spot, player.id === identity);
       const impact = frame.impacts.get(player.id);
       const bubble = frame.speech.get(player.id), reaction = frame.reactions.get(player.id);
@@ -410,6 +448,7 @@ export async function createView({ canvas, overlay, stage, still }) {
       for (const [kind, entry] of Object.entries(tables)) labels.place(kind, project(toX(entry.x), 1.62, toZ(entry.y)), entry.label);
       const own = drawn.find(({ player }) => player.id === identity)?.player;
       if (own) for (const beast of creatures.list) if (beast.root.visible && Math.hypot(beast.x - own.x, beast.y - own.y) < (own.bow ? 420 : 190)) labels.place(beast.id, project(toX(beast.x), beasts[beast.kind].tall + .3, toZ(beast.y)), beasts[beast.kind].label + (frame.hunt.left(beast) && ' ' + frame.hunt.left(beast)));
+      if (beach.rally) labels.place('ball', project(beach.rally.x, beach.rally.y, beach.rally.z), beach.rally.text);
       labels.place('house', project(toX(loveHouse.x), 3.35, toZ(loveHouse.y)), 'Nhà tình yêu');
     }
     labels.end();
@@ -431,7 +470,7 @@ export async function createView({ canvas, overlay, stage, still }) {
     const visitor = frame.garden.visitors.includes(frame.identity);
     garden(frame);
     const target = own ? { x: toX(own.x), z: toZ(own.y) } : visitor ? { x: toX(loveHouse.x), z: toZ(loveHouse.doorY) } : null;
-    const shot = park.shot(own, frame.fun?.seatView);
+    const shot = park.shot(own, frame.fun?.seatView, camera.aspect, frame.now);
     if (shot) film(frame.delta, shot);
     else follow(frame.delta, target, visitor || Boolean(own?.gesture && own.gesture.kind));
     if (own && !shot) {
@@ -478,6 +517,7 @@ export async function createView({ canvas, overlay, stage, still }) {
       else if (kind === 'harvest') { effects.burst(px, .5, pz, ['#ffe27a', '#fff6d5', '#a9dc6a'], 12); effects.confetti(px, .8, pz, 8); }
       else if (kind === 'worm') effects.burst(px, .4, pz, ['#a8d86a', '#86c24a'], 6);
       else if (kind === 'pick') effects.burst(px, .4, pz, ['#fff6d5', '#ffe27a', '#ffffff'], 9);
+      else if (kind === 'sand') effects.burst(px, .3, pz, ['#f3dfae', '#e6c98c', '#fff3d0'], 9);
       else effects.burst(px, .25, pz, ['#a97650', '#8a5a3a', '#c79a6c'], 8);
     },
     cheerBeast(id, now) {
@@ -486,7 +526,7 @@ export async function createView({ canvas, overlay, stage, still }) {
     },
     /** Screen position of an actor, for menus. */
     /** Screen position of the sight of an archer. */
-    sight(lane, aim) { const { x, y, z } = park.aimPoint(lane, aim); return project(x, y, z); },
+    sight(fun, aim) { const { x, y, z } = park.aimPoint(fun, aim); return project(x, y, z); },
     locate(id) {
       const entry = drawn.find(({ player }) => player.id === id);
       return entry && project(entry.x, entry.height + .8, entry.z);

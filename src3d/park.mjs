@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createFairground } from './fair.mjs';
 import { attractions, height, trackPoint, track, width } from '../public/world.mjs';
 import { bolts, carGap, coasterAt, coasterRails, coasterRun, lanes, mud, seatPlace } from '../public/park.mjs';
 import { toon } from './materials.mjs';
@@ -147,12 +148,13 @@ function archeryRange(paint) {
 export const arrowShape = () => build([[drum(.013, .013, .74, 0, 0, 0, 5).rotateX(Math.PI / 2), '#c98f5e'], [new THREE.ConeGeometry(.032, .1, 6).rotateX(Math.PI / 2).translate(0, 0, .41), '#8a8794'], ...[0, 1, 2].map(i => [new THREE.BoxGeometry(.006, .09, .16).translate(0, .045, -.32).rotateZ(i * 2.094), i ? '#fff6e8' : '#ff5d4d'])]);
 
 /** Everything in the amusement park. */
-export function createPark(library, scene) {
+export function createPark(library, scene, effects) {
   const group = new THREE.Group(), paint = toon({ vertexColors: true });
   for (const { yard } of Object.values(attractions)) if (yard) { const mesh = new THREE.Mesh(fence(yard), paint); mesh.castShadow = true; group.add(mesh); }
   for (const spot of Object.values(attractions)) group.add(board({ ...spot, x: (spot.sign?.[0] ?? spot.x - 74), y: (spot.sign?.[1] ?? spot.y - 14) }, paint));
   const coaster = rollerCoaster(paint), range = archeryRange(paint);
-  group.add(raceway(paint), coaster.group, range.group);
+  const fair = createFairground(paint, effects);
+  group.add(raceway(paint), coaster.group, range.group, fair.group);
 
   const puddle = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 22).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: '#7a5335' }), mud.length), shine = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 14).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#a97650' }), mud.length), place = new THREE.Matrix4();
   mud.forEach(({ x, y, r }, i) => { puddle.setMatrixAt(i, place.makeScale(r / unit * 1.1, 1, r / unit * .86).setPosition(toX(x), .02, toZ(y))); shine.setMatrixAt(i, place.makeScale(r / unit * .5, 1, r / unit * .26).setPosition(toX(x) - .1, .026, toZ(y) - .12)); });
@@ -164,7 +166,7 @@ export function createPark(library, scene) {
   const arrow = arrowShape(), stuck = new THREE.InstancedMesh(arrow, paint, 48);
   stuck.count = 0; stuck.frustumCulled = false;
   group.add(stuck);
-  const moving = new Set([...coaster.cars, range.ribbon, ...flashes]);
+  const moving = new Set([...fair.moving, ...coaster.cars, range.ribbon, ...flashes]);
   group.traverse(node => { if (!moving.has(node) && !moving.has(node.parent)) { node.matrixAutoUpdate = false; node.updateMatrix(); } });
   scene.add(group);
 
@@ -175,17 +177,19 @@ export function createPark(library, scene) {
 
   return {
     group, orient, speed: 0,
-    /** Point of the target plane for the sight of an archer. */
-    aimPoint: (lane, { x, y }) => targetAt(lane, x, y).clone(),
+    get cars() { return fair.cars; },
+    /** Point of the target or of the table under the sight. */
+    aimPoint: ({ kind, lane }, aim) => kind === 'toss' ? fair.aimPoint(aim) : targetAt(lane, aim.x, aim.y).clone(),
     /** Where a player inside an attraction sits: { position, rails } or nothing. */
     seat(player) {
-      if (player.fun?.kind !== 'coaster' || player.fun.seat === undefined) return null;
+      if (player.fun?.kind !== 'coaster' || player.fun.seat === undefined) return fair.seat(player);
       const { car, side: across } = seatPlace(player.fun.seat), rails = carAt(car), { p, t, u } = rails, s = [u[1] * t[2] - u[2] * t[1], u[2] * t[0] - u[0] * t[2], u[0] * t[1] - u[1] * t[0]];
       return { rails, position: V(p.map((value, axis) => value + s[axis] * across * .25 + u[axis] * .22 - t[axis] * .12)) };
     },
     /** Moves the camera for the attractions. Returns { eye, look, up, fov, reach } or nothing. */
-    shot(player, seatView) {
+    shot(player, seatView, aspect, now) {
       if (!player?.fun) return null;
+      if (['wheel', 'karts', 'toss'].includes(player.fun.kind)) return fair.shot(player, seatView, aspect, now);
       if (player.fun.kind === 'archery') {
         const x = toX(player.x), z = toZ(player.y);
         return { eye: new THREE.Vector3(x + .66, 1.95, z + 2.5), look: new THREE.Vector3(toX(lanes[player.fun.lane].x) + .12, 1.15, toZ(lanes[player.fun.lane].targetY)), fov: 25 };
@@ -200,6 +204,7 @@ export function createPark(library, scene) {
       fun = next?.state;
       group.visible = eye.x > 24 && eye.z < 44;
       if (!group.visible || !fun) return;
+      fair.update(now, next, time);
       train = fun.coaster.phase === 'run' ? coasterRun(time - fun.coaster.startedAt) : 0;
       this.speed = fun.coaster.phase === 'run' ? (coasterRun(time - fun.coaster.startedAt + 200) - train) * 5 : 0;
       coaster.cars.forEach((car, i) => { const rails = carAt(i); car.position.copy(V(rails.p)).addScaledVector(above.set(...rails.u), .02); orient(car, rails); });

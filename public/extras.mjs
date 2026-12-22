@@ -1,7 +1,9 @@
 import { bikes, inviteReach } from './bikes.mjs';
+import { createBeachgoer } from './beachgoer.mjs';
+import { createFair } from './fair.mjs';
 import { createHunter } from './hunter.mjs';
 import { market, nearMarket, spendable } from './market.mjs';
-import { arrowsPerRound, drift, laps, tickets } from './park.mjs';
+import { arrowsPerRound, drift, laps, ringsPerGame, tickets } from './park.mjs';
 import { attractions, inSea, nearRide } from './world.mjs';
 
 /**
@@ -50,7 +52,7 @@ export function createExtras({ element, node, button, send, toast, sound, startT
     if (!own) return;
     stopMovement();
     send('bike', { mode: own.ride || own.behind ? 'off' : 'on' });
-    sound.play('bell');
+    if (own.ride !== 'boat') sound.play('bell');
   };
 
   const invite = button('🚲 Mời lên xe', () => { send('bike', { mode: 'invite', target: state.targetId }); state.closeTarget(); });
@@ -94,20 +96,21 @@ export function createExtras({ element, node, button, send, toast, sound, startT
   scene.addEventListener('pointermove', event => {
     if (aim.pointer !== event.pointerId) return;
     const scale = 1 / Math.max(70, Math.min(130, scene.clientHeight * .17));
-    aim.x = Math.max(-3, Math.min(3, aim.baseX + (event.clientX - aim.fromX) * scale));
-    aim.y = Math.max(-1.4, Math.min(2.4, aim.baseY - (event.clientY - aim.fromY) * scale));
+    const [wide, low, high] = aim.on === 'toss' ? [1.6, -1, 1] : [3, -1.4, 2.4];
+    aim.x = Math.max(-wide, Math.min(wide, aim.baseX + (event.clientX - aim.fromX) * scale));
+    aim.y = Math.max(low, Math.min(high, aim.baseY - (event.clientY - aim.fromY) * scale));
   });
   for (const type of ['pointerup', 'pointercancel']) scene.addEventListener(type, event => {
     if (aim.pointer !== event.pointerId) return;
     aim.pointer = null;
-    if (type === 'pointerup' && aim.on) play('archery', 'shoot', steady(performance.now()));
+    if (type === 'pointerup' && aim.on) play(aim.on, 'shoot', steady(performance.now()));
   });
 
   function archeryPanel(own) {
     const round = fun.archery[own.id];
     if (!round) return tell('', '', []);
     const over = round.arrow >= arrowsPerRound, push = drift(round.wind, Math.min(round.arrow, arrowsPerRound - 1)) * 10, strong = Math.round(Math.abs(push));
-    aim.on = !over;
+    aim.on = !over && 'archery';
     const board = fun.scores.length ? ' · Cao nhất phòng: ' + fun.scores[0].name + ' ' + fun.scores[0].best : '';
     if (over) tell('🎯 ' + round.score + ' điểm' + (round.prize ? ' · +' + round.prize + ' xu' : ''), round.hits.map(({ points }) => points).join(' + ') + board, [['again', 'Bắn lượt nữa · ' + tickets.archery + ' xu', () => play('archery', 'join')], ['leave', 'Rời trường bắn', () => play('archery', 'leave')]]);
     else tell('🎯 Mũi ' + (round.arrow + 1) + '/' + arrowsPerRound + ' · ' + round.score + ' điểm', (strong ? 'Gió ' + (push < 0 ? '←' : '→') + ' lệch khoảng ' + strong + ' vòng' : 'Trời lặng gió') + ' · Kéo để ngắm, thả để bắn', [['leave', 'Rời trường bắn', () => play('archery', 'leave')]]);
@@ -126,37 +129,47 @@ export function createExtras({ element, node, button, send, toast, sound, startT
     tell('🚴 Vòng ' + Math.min(laps, racer.lap + 1) + '/' + laps, 'Đang thứ ' + ahead + ' · ' + ((time - race.startsAt) / 1000).toFixed(0) + ' giây' + (own.boost ? ' · ⚡ tăng tốc!' : ''), leave);
   }
   let beeped = 0;
+  const beach = createBeachgoer({ send, toast, sound, show, stopMovement, state });
+  const fair = createFair({ send, toast, sound, tell, play, state });
+  let drawnAt = 0;
   const hunter = createHunter({ button, send, toast, sound, show, tell, stopMovement, state });
 
   return {
     show, ask,
-    get aiming() { return aim.on; },
+    get aiming() { return Boolean(aim.on); },
+    /** The stick drives a bumper car instead of the animal. */
+    get steering() { return fair.steering(fun); },
+    steer: fair.steer,
     /** An attraction decides where the player goes. */
-    get held() { const own = me(); return Boolean(own?.fun && !own.fun.free); },
+    get held() { const own = me(); return Boolean(own?.fun && !own.fun.free && !fair.steering(fun)); },
     /** The bow is in the hand, so drags on the garden aim. */
     get armed() { return hunter.armed; },
     get hunt() { return hunter.world; },
     trail: hunter.trail,
-    sync(welcome) { fun = welcome.fun; hunter.sync(welcome.hunt); },
+    sync(welcome) { fun = welcome.fun; hunter.sync(welcome.hunt); beach.sync(welcome.beach); },
+    get beach() { return beach.world; },
+    ball: beach.ball,
     /** What the 3D view needs to draw the attractions. */
     frame(now) {
       const own = me();
       flights = flights.filter(flight => now - flight.started < 380);
-      return { state: fun, flights, seatView: seatView && own?.fun?.kind === 'coaster', own: own && fun?.archery[own.id], pull: aim.pointer === null ? .15 : 1 };
+      const seconds = Math.min(.1, (now - drawnAt) / 1000);
+      drawnAt = now;
+      return { state: fun, flights, fair: fun && fair.frame(now, fun, seconds), seatView: seatView && ['coaster', 'wheel'].includes(own?.fun?.kind), own: own && fun?.archery[own.id], pull: aim.pointer === null ? .15 : 1 };
     },
     /** Keeps the sight of the bow on the target. place(lane, aim) gives a screen position. */
     drawSight(now, place) {
-      const own = me(), show = aim.on && own?.fun?.kind === 'archery';
+      const own = me(), show = Boolean(aim.on && own?.fun);
       sight.hidden = !show;
       if (!show) return;
-      const { x, y } = place(own.fun.lane, steady(now));
+      const { x, y } = place(own.fun, steady(now));
       sight.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px) translate(-50%,-50%) scale(' + (aim.pointer === null ? 1.25 : 1) + ')';
     },
     /** Handles the messages that belong here. */
     receive(event) {
       if (event.type === 'bike-invite') {
         sound.play('bell');
-        ask('🚲 ' + event.name + ' mời bạn lên xe', event.until, [
+        ask((state.roster.find(({ id }) => id === event.from)?.ride === 'boat' ? '🚣 ' : '🚲 ') + event.name + ' mời bạn lên ' + (state.roster.find(({ id }) => id === event.from)?.ride === 'boat' ? 'thuyền' : 'xe'), event.until, [
           ['Đồng ý', () => { stopMovement(); send('bike', { mode: 'accept', from: event.from }); }, true],
           ['Không', () => send('bike', { mode: 'refuse' })]]);
         return true;
@@ -164,7 +177,8 @@ export function createExtras({ element, node, button, send, toast, sound, startT
       if (event.type === 'fun') {
         const before = fun, own = state.identity;
         fun = event;
-        if (before?.coaster.phase !== 'run' && fun.coaster.phase === 'run' && fun.coaster.seats.includes(own)) sound.play('whistleblow');
+        for (const kind of ['coaster', 'wheel']) if (before?.[kind].phase !== 'run' && fun[kind].phase === 'run' && fun[kind].seats.includes(own)) sound.play(kind === 'wheel' ? 'bell' : 'whistleblow');
+        if (fun.toss[own]?.ring === ringsPerGame && before?.toss[own]?.ring < ringsPerGame) setTimeout(() => sound.play(fun.toss[own]?.prize ? 'win' : 'lose'), 620);
         if (before && fun.race.racers[own] && before.race.racers[own]?.lap < fun.race.racers[own].lap) sound.play('bell');
         return true;
       }
@@ -181,7 +195,7 @@ export function createExtras({ element, node, button, send, toast, sound, startT
         return true;
       }
       if (event.type === 'bolt') { sound.play('zoom'); return true; }
-      return hunter.receive(event);
+      return fair.receive(event) || hunter.receive(event) || beach.receive(event);
     },
     /** Rows of the bicycle tab in the shop. */
     bikeRows() {
@@ -202,22 +216,25 @@ export function createExtras({ element, node, button, send, toast, sound, startT
       if (!banner.hidden && time > bannerUntil) banner.hidden = true;
       const own = me(), spot = state.self?.confirmed;
       const riding = own?.ride && own.ride !== 'boat';
-      show('ride-action', active && (own?.behind ? '🚲 Xuống xe' : riding ? '🚲 Xuống xe' : state.wallet.bike && spot && !inSea(spot) && !own?.ride ? '🚲 Lên xe' : ''), toggleRide, 'button');
+      show('ride-action', active && (own?.ride === 'boat' || own?.behind && state.roster.find(({ id }) => id === own.behind)?.ride === 'boat' ? '🚣 Xuống thuyền' : own?.behind ? '🚲 Xuống xe' : riding ? '🚲 Xuống xe' : state.wallet.bike && spot && !inSea(spot) && !own?.ride ? '🚲 Lên xe' : ''), toggleRide, 'button');
       // Attractions within reach and the panel of the one being played.
-      const near = active && !own?.behind && fun && Object.keys(attractions).find(id => tickets[id] !== undefined && fun[id] && nearRide(spot, id));
-      const closed = near && (near === 'race' ? fun.race.phase === 'run' : fun[near].phase === 'run');
+      const near = active && !own?.behind && fun && Object.keys(attractions).find(id => tickets[id] !== undefined && fun[id] && nearRide(spot, id) && (state.solid || id === 'race'));
+      const closed = near && fun[near].phase === 'run';
       show('fun-action', near && (closed ? attractions[near].icon + ' Đang chạy, đợi lượt sau' : attractions[near].icon + ' ' + attractions[near].label + (tickets[near] ? ' · ' + tickets[near] + ' xu' : ' · miễn phí')), () => closed || play(near, 'join')).disabled = Boolean(closed);
       aim.on = false;
       const kind = own?.fun?.kind, hunting = hunter.look(time, active);
+      beach.look(time, active);
       if (!hunting) {
         if (!kind || !fun) tell('', '', []);
+        else if (kind === 'karts') fair.kartsPanel(own, fun);
+        else if (kind === 'toss') aim.on = fair.tossPanel(own, fun) && 'toss';
         else (kind === 'archery' ? archeryPanel : kind === 'race' ? racePanel : ridePanel)(own, time);
       }
-      if (kind !== 'archery') { aim.pointer = null; aim.x = aim.y = 0; }
+      if (!aim.on) { aim.pointer = null; aim.x = aim.y = 0; }
       // Three beeps and a start signal.
       if (kind === 'race' && fun.race.phase === 'gather') { const count = left(fun.race.startsAt, time); if (count !== beeped && count <= 3) sound.play(count ? 'beep' : 'zoom'); beeped = count; }
       const target = !invite.closest('[hidden]') && state.roster.find(player => player.id === state.targetId);
-      invite.hidden = !(riding && target && !target.behind && Math.hypot(target.x - spot.x, target.y - spot.y) <= inviteReach && !state.roster.some(({ behind }) => behind === own.id));
+      invite.hidden = !(own?.ride && target && !target.behind && Math.hypot(target.x - spot.x, target.y - spot.y) <= inviteReach + (own.ride === 'boat' ? 60 : 0) && !state.roster.some(({ behind }) => behind === own.id));
     },
     key(key) {
       if (hunter.key(key)) return true;
@@ -225,6 +242,6 @@ export function createExtras({ element, node, button, send, toast, sound, startT
       toggleRide();
       return true;
     },
-    reset() { banner.hidden = true; panel.hidden = sight.hidden = true; fun = null; flights = []; hunter.reset(); aim.on = false; aim.pointer = null; for (const control of slots.values()) control.hidden = true; },
+    reset() { banner.hidden = true; panel.hidden = sight.hidden = true; fun = null; flights = []; fair.reset(); hunter.reset(); beach.reset(); aim.on = false; aim.pointer = null; for (const control of slots.values()) control.hidden = true; },
   };
 }

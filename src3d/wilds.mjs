@@ -106,6 +106,12 @@ const cane = () => build([[0, 0, 2.9, .09], [.34, .2, 3.5, .1], [-.3, .24, 3.2, 
   return pieces;
 }));
 
+/** Bamboo seen from far away: whole stalks and a few big leaves. */
+const farCane = () => build([[0, 0, 2.9, .1], [.34, .2, 3.5, .11], [-.3, .24, 3.2, .1], [-.2, -.22, 3.7, .1]].flatMap(([x, z, tall, r], n) => [[new THREE.CylinderGeometry(r * .9, r, tall, 4, 1, true).translate(x, tall / 2, z), n % 2 ? '#8cc65a' : '#7ab84e'],
+  ...[0, 1, 2, 3].map(k => { const a = k * 1.7 + n, y = tall * (.55 + k * .13); return [new THREE.OctahedronGeometry(1).scale(.42, .06, .15).rotateZ(-.35).rotateY(-a).translate(x + Math.cos(a) * .3, y, z + Math.sin(a) * .3), k % 2 ? '#6fb34b' : '#9bd062']; })]));
+const farPalm = () => { const x = .92, y = 2.62; return build([[new THREE.CylinderGeometry(.08, .15, 2.75, 5, 1, true).rotateZ(-.33).translate(x * .48, y * .5, 0), '#b1824f'],
+  ...Array.from({ length: 7 }, (_, i) => [new THREE.OctahedronGeometry(1).scale(.78, .05, .2).rotateZ(-.32).translate(.72, .02, 0).rotateY(i / 7 * 6.283).translate(x, y, 0), i % 2 ? '#58b26a' : '#6cc77a'])]); };
+
 /** Things farther from the camera target than this use the simple shapes and drop no shadow. */
 const closeUp = 8.5;
 /**
@@ -273,12 +279,12 @@ export function createWilds(library, scene, effects, { detail = 1 } = {}) {
   const trunk = [geometry['prop-trunk'], bark, true, lod('prop-trunk')];
   const layers = [
     streamed([[stem, toonBark(), true, stem], [geometry['prop-pine'], leaves, true, lod('prop-pine')]], of('pine'), 60, forest),
-    streamed([[cane(), reedy, true]], of('bamboo'), 50, { ...forest, tall: 4 }),
+    streamed([[cane(), reedy, true, farCane()]], of('bamboo'), 50, { ...forest, tall: 4 }),
     streamed([trunk, [geometry['prop-maple'], leaves, true, lod('prop-maple')]], of('maple'), 60, forest),
     streamed([[geometry['prop-shroom'], solid, true, lod('prop-shroom')]], of('shroom'), 50, forest),
     streamed([[geometry['prop-acacia'], leaves, true, lod('prop-acacia')]], of('acacia'), 40, forest),
     streamed([trunk, [geometry['prop-leafy'], leaves, true, lod('prop-leafy')]], of('leafy'), 50, forest),
-    streamed([[palm(), leaves, true]], [...of('palm'), { x: island.x - 34, y: island.y - 30, size: 1.15, turn: 1 }, { x: island.x + 38, y: island.y - 14, size: .95, turn: 4 }], 30, forest),
+    streamed([[palm(), leaves, true, farPalm()]], [...of('palm'), { x: island.x - 34, y: island.y - 30, size: 1.15, turn: 1 }, { x: island.x + 38, y: island.y - 14, size: .95, turn: 4 }], 30, forest),
     streamed([[lod('prop-rock'), plain, false]], stone, 60, { tall: .6, wide: .5 }),
     streamed([[lod('prop-bush'), toon({ vertexColors: true, sway: .02 }), false]], bush, 50, { tall: 1, wide: .9 }),
     streamed([[geometry['prop-morel'], plain, false]], cap, 60, { tall: .8, wide: .4 }),
@@ -317,7 +323,7 @@ export function createWilds(library, scene, effects, { detail = 1 } = {}) {
       const region = regionAt({ x: fromX(eye.x), y: fromZ(eye.z) });
       air.lerp(goal.set(sky[region]), 1 - Math.exp(-delta * 1.4));
       scene.fog.color.copy(air); scene.background.copy(air); ocean.material.uniforms.uAir.value.copy(air);
-      ocean.visible = eye.z > 20;
+      ocean.visible = eye.z > 20 || eye.reach > 40;
       if (!still && drift[region] && Math.random() < delta * (region === 'maple' ? 9 : 5)) {
         const colors = drift[region], color = colors[Math.floor(Math.random() * colors.length)], x = eye.x + (Math.random() - .4) * 16, z = eye.z + (Math.random() - .6) * 10;
         if (region === 'mushroom') effects.add('puff', x, .3 + Math.random() * 1.6, z, { vx: (Math.random() - .5) * .3, vy: .16, vz: 0, life: 4, size: .5, color });
