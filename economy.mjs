@@ -1,0 +1,166 @@
+import { blackjackRank } from './rules.mjs';
+import { randomBytes, randomInt } from 'node:crypto';
+import { existsSync, readFileSync, writeFileSync, renameSync, mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
+import { bedsPerField } from './public/farm.mjs';
+import { faces, requiredCoins, spendable, stakeUnit, wardrobe } from './public/market.mjs';
+
+/** Older profiles gain the farm, the basket and the notebook when they are first used. */
+function complete(wallet) {
+  wallet.goods ??= {};
+  wallet.farm ??= Array(bedsPerField).fill(null);
+  wallet.manure ??= 0;
+  wallet.found ??= [];
+  return wallet;
+}
+const fresh = () => ({ coins: 15, owned: [], outfit: {}, hand: null, bucket: [], escrow: 0 });
+export function accounts(file) {
+  const records = file && existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
+  function save() {
+    if (!file) return;
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file + '.tmp', JSON.stringify(records), { mode: 0o600 });
+    renameSync(file + '.tmp', file);
+  }
+  // Open rounds are in memory. On restart restore prepaid tickets and dice bets, then release card holds.
+  for (const account of Object.values(records)) {
+    account.coins += (account.escrow ?? 0) + (account.ticketEscrow ?? 0);
+    account.ticketEscrow = 0;
+    account.locked = 0;
+    account.escrow = 0;
+  }
+  return { save, has: key => typeof key === 'string' && Object.hasOwn(records,key), get(key) {
+    if (typeof key === 'string' && Object.hasOwn(records, key)) return { key, wallet: complete(records[key]) };
+    key = randomBytes(24).toString('base64url');
+    records[key] = complete(fresh());
+    save();
+    return { key, wallet: records[key] };
+  } };
+}
+
+export function wear(wallet, itemId) {
+  if (!Object.hasOwn(wardrobe, itemId)) return 'Trang phục không tồn tại.';
+  const item = wardrobe[itemId];
+  if (!wallet.owned.includes(itemId)) {
+    if (spendable(wallet) < item.price) return 'Bạn chưa đủ xu để mua món này.';
+    wallet.coins -= item.price;
+    wallet.owned.push(itemId);
+  }
+  wallet.outfit[item.slot] = itemId;
+}
+
+export function diceRound(round, now) {
+  return { kind: 'baucua', round, phase: 'bet', status: 'playing', deadline: now + 9000,
+    bets: new Map(), actions: new Map(), ids: [], winners: [], effects: [], revision: 0 };
+}
+
+export function wager(game, account, wallet, face, amount, actionId, now) {
+  if (game.phase !== 'bet' || now >= game.deadline) return 'Đã khóa cược cho lần lắc này.';
+  if (!Object.hasOwn(faces, face) || !Number.isSafeInteger(amount) || amount < 1) return 'Cửa hoặc số xu chưa hợp lệ.';
+  const seen = game.actions.get(account) ?? new Set();
+  if (seen.has(actionId)) return;
+  const bet = game.bets.get(account);
+  if (spendable(wallet) < amount) return 'Số xu còn lại không đủ cho lần đặt này.';
+  wallet.coins -= amount;
+  wallet.escrow += amount;
+  const stakes = bet?.stakes ?? {};
+  stakes[face] = (stakes[face] ?? 0) + amount;
+  game.bets.set(account, { wallet, stakes });
+  seen.add(actionId);
+  game.actions.set(account, seen);
+  game.revision++;
+}
+
+export function rollDice(game, now, roll = () => Object.keys(faces)[randomInt(6)]) {
+  if (now < game.deadline || game.phase === 'result') return false;
+  game.revision++;
+  if (game.phase === 'bet') {
+    game.phase = 'shake';
+    game.deadline = now + 1500;
+  } else {
+    game.phase = 'result';
+    game.dice = Array.from({ length: 3 }, roll);
+    game.deadline = now + 2400;
+    for (const bet of game.bets.values()) {
+      bet.paid = 0;
+      for (const [face, amount] of Object.entries(bet.stakes)) {
+        const matches = game.dice.filter(value => value === face).length;
+        if (matches) bet.paid += amount * (1 + matches);
+      }
+      bet.wallet.coins += bet.paid;
+      bet.wallet.escrow = 0;
+    }
+  }
+  return true;
+}
+
+export function diceView(game, account) {
+  const bet = game.bets.get(account);
+  const totals = {};
+  for (const { stakes } of game.bets.values()) {
+    for (const [face, amount] of Object.entries(stakes)) totals[face] = (totals[face] ?? 0) + amount;
+  }
+  return { kind: game.kind, round: game.round, revision: game.revision, status: game.status,
+    phase: game.phase, dice: game.dice, mine: bet?.stakes ?? {}, paid: bet?.paid, totals,
+    remaining: Math.max(0, game.deadline - Date.now()), winners: [] };
+}
+
+export function fundRound(game, wallets) {
+  const stakes = new Map();
+  for (const id of game.ids) {
+    const tickets = game.kind === 'loto' ? game.tickets[id].length / 3 : 0;
+    const amount = requiredCoins(game.kind, tickets, id === game.dealer, game.ids.length);
+    const wallet = wallets.get(id);
+    if (wallet && spendable(wallet) < amount) throw new Error('Số dư không đủ để bắt đầu ván.');
+    stakes.set(id, { wallet, amount });
+  }
+  for (const { wallet, amount } of stakes.values()) {
+    if (!wallet) continue;
+    if (game.kind === 'loto') {
+      wallet.coins -= amount;
+      wallet.ticketEscrow = (wallet.ticketEscrow ?? 0) + amount;
+    } else wallet.locked = (wallet.locked ?? 0) + amount;
+  }
+  game.stakes = stakes;
+  if (game.kind === 'loto') game.prize = [...stakes.values()].reduce((sum, stake) => sum + stake.amount, 0);
+  if (game.kind === 'tienlen') game.prize = stakeUnit * stakes.size;
+}
+
+export function settleRound(game) {
+  if (game?.status !== 'finished' || !game.stakes) return;
+  const stakes = game.stakes;
+  const net = Object.fromEntries([...stakes.keys()].map(id => [id, 0]));
+  if (!game.cancelled) {
+    if (game.kind === 'blackjack') {
+      for (const [guest, result] of Object.entries(game.matchups)) {
+        const winner = result === 'dealer' ? game.dealer : guest;
+        const rank = blackjackRank(game.hands[winner]);
+        const amount = ['Ngũ linh', 'Xì bàn'].includes(rank) ? stakeUnit * 2 : stakeUnit;
+        net[guest] = result === 'dealer' ? -amount : amount;
+        net[game.dealer] -= net[guest];
+      }
+    } else {
+      for (const [id, { amount }] of stakes) {
+        if (game.kind === 'loto' || !game.winners.includes(id)) net[id] -= amount;
+      }
+      // Integer xu. A remainder goes to the earliest winning seat.
+      const winners = [...stakes.keys()].filter(id => game.winners.includes(id));
+      winners.forEach((id, i) => {
+        net[id] += Math.floor(game.prize / winners.length) + Number(i < game.prize % winners.length);
+      });
+    }
+  }
+  const affected = new Set();
+  for (const [id, { wallet, amount }] of stakes) {
+    if (!wallet) continue;
+    if (game.kind === 'loto') {
+      wallet.ticketEscrow -= amount;
+      wallet.coins += amount;
+    } else wallet.locked -= amount;
+    wallet.coins += net[id];
+    affected.add(wallet);
+  }
+  game.net = net;
+  delete game.stakes;
+  return affected;
+}

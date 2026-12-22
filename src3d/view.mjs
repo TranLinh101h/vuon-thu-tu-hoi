@@ -1,0 +1,484 @@
+import * as THREE from 'three';
+import { botAnimals, closeActions, gardenActions, loveHouse, nearestPond, poopDuration, tables } from '../public/world.mjs';
+import { market } from '../public/market.mjs';
+import { loadLibrary } from './library.mjs';
+import { clock } from './materials.mjs';
+import { Pet } from './pet.mjs';
+import { createScenery, focus } from './scenery.mjs';
+import { createWilds } from './wilds.mjs';
+import { createFarmland } from './farmland.mjs';
+import { createCreatures } from './creatures.mjs';
+import { beasts } from '../public/wild.mjs';
+import { createEffects } from './effects.mjs';
+import { createTable } from './table.mjs';
+import { grips, itemKit } from './items.mjs';
+import { createLabels } from './labels.mjs';
+import { childScale, fromX, fromZ, petScale, stool, toX, toZ, unit } from './layout.mjs';
+
+const quality = [{ ratio: 2, shadow: 1536 }, { ratio: 1.5, shadow: 1024 }, { ratio: 1.15, shadow: 1024 }, { ratio: 1, shadow: 512 }, { ratio: .8, shadow: 0 }];
+const pitch = .69;
+
+export function supported() {
+  try { return Boolean(document.createElement('canvas').getContext('webgl2')); } catch { return false; }
+}
+
+function lights(scene) {
+  scene.add(new THREE.HemisphereLight('#fffaf4', '#bcd99a', 1.55));
+  const sun = new THREE.DirectionalLight('#fff3df', 1.9);
+  scene.add(sun, sun.target);
+  return sun;
+}
+
+/** The 3D garden. app.mjs keeps all game state and hands one frame of it to render(). */
+export async function createView({ canvas, overlay, stage, still }) {
+  const library = await loadLibrary();
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.info.autoReset = false;
+  const items = itemKit(library);
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#bfe6f5');
+  scene.fog = new THREE.Fog('#cdebd9', 24, 46);
+  const sun = lights(scene);
+  sun.castShadow = true;
+  Object.assign(sun.shadow.camera, { left: -11, right: 11, top: 9, bottom: -9, near: 2, far: 34 });
+  sun.shadow.bias = -.0006; sun.shadow.normalBias = .03; sun.shadow.radius = 5; sun.shadow.intensity = .55;
+  const camera = new THREE.PerspectiveCamera(30, 1.6, .5, 120);
+  const modest = matchMedia('(pointer: coarse)').matches;
+  const scenery = createScenery(library, { detail: modest ? .6 : 1 });
+  scene.add(scenery.group);
+  const effects = createEffects(library, scene);
+  const wilds = createWilds(library, scene, effects, { detail: modest ? .6 : 1 });
+  const farmland = createFarmland(library, scene);
+  const creatures = createCreatures(library, scene);
+  const labels = createLabels(overlay);
+  const vendor = new Pet(library, 'panda', { seed: 3, lite: true });
+  vendor.root.scale.setScalar(petScale); vendor.root.position.set(toX(market.x), .4, toZ(market.y) - .72);
+  vendor.dress({ hat: 'cone' });
+  scene.add(vendor.root);
+
+  const contact = contactShadows(scene, 72);
+  const table = createTable({ library, items, contactShadows, lights });
+  const portraits = createPortraits(library);
+
+  let level = modest ? 1 : 0, view = { width: 900, height: 560 }, home = canvas.parentElement, inTable = false;
+  let slow = 0, frames = 0, lost = false;
+  const eye = { x: 0, z: 0, distance: 17, ready: false };
+  const actors = new Map(), kids = new Map(), piles = new Map(), shots = new Map(), lines = new Map();
+  const point = new THREE.Vector3(), ray = new THREE.Raycaster(), floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  let drawn = [], clubs = 0;
+
+  canvas.addEventListener('webglcontextlost', event => { event.preventDefault(); lost = true; });
+  canvas.addEventListener('webglcontextrestored', () => { lost = false; });
+
+  function applyQuality() {
+    const { ratio, shadow } = quality[level];
+    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, ratio));
+    renderer.setSize(view.width, view.height, false);
+    sun.castShadow = shadow > 0;
+    if (shadow && sun.shadow.mapSize.x !== shadow) {
+      sun.shadow.mapSize.set(shadow, shadow);
+      sun.shadow.map?.dispose(); sun.shadow.map = null;
+    }
+  }
+  function resize() {
+    const box = canvas.getBoundingClientRect();
+    if (!box.width || !box.height) return;
+    view = { width: box.width, height: box.height };
+    camera.aspect = view.width / view.height;
+    camera.updateProjectionMatrix();
+    table.resize(view.width / view.height);
+    applyQuality();
+  }
+  /** Drops resolution first, then shadows, when frames keep arriving late. */
+  function watch(delta) {
+    if (delta <= 0 || delta > .25 || document.hidden) return;
+    slow += delta; frames++;
+    if (frames < 70) return;
+    if (slow / frames > .027 && level < quality.length - 1) { level++; applyQuality(); }
+    slow = frames = 0;
+  }
+
+  /** A single canvas moves between the garden and the table, so textures stay on the GPU. */
+  function setTable(open) {
+    if (open === inTable) return;
+    inTable = open;
+    if (open) stage.prepend(canvas); else home.prepend(canvas);
+    canvas.classList.toggle('at-table', open);
+    labels.clear();
+    resize();
+  }
+
+  function actor(map, key, animal, options, scale) {
+    let pet = map.get(key);
+    if (pet && pet.animal !== animal) { pet.dispose(); map.delete(key); pet = null; }
+    if (!pet) {
+      pet = new Pet(library, animal, options);
+      pet.root.scale.setScalar(scale);
+      scene.add(pet.root);
+      map.set(key, pet);
+    }
+    return pet;
+  }
+  function sweep(map, alive) {
+    for (const [key, pet] of map) if (!alive.has(key)) { pet.dispose(); map.delete(key); }
+  }
+
+  function follow(delta, focusOn, close) {
+    const roomy = view.height > 520;
+    const base = focusOn ? (roomy ? 15 : 11.2) : 20;
+    const distance = close ? base * .7 : base;
+    const x = focusOn ? focusOn.x : Math.sin(clock.value * .07) * 1.4, z = focusOn ? focusOn.z - .3 : -.4;
+    const jump = !eye.ready || still.matches || Math.hypot(x - eye.x, z - eye.z) > 9;
+    const ease = jump ? 1 : 1 - Math.exp(-delta * 5.5);
+    eye.x += (x - eye.x) * ease; eye.z += (z - eye.z) * ease;
+    eye.distance += (distance - eye.distance) * (eye.ready ? 1 - Math.exp(-delta * 3) : 1);
+    eye.ready = true; eye.aspect = camera.aspect;
+    camera.position.set(eye.x, .5 + Math.sin(pitch) * eye.distance, eye.z + Math.cos(pitch) * eye.distance);
+    camera.lookAt(eye.x, .5, eye.z);
+    camera.updateMatrixWorld();
+    const snap = 22 / 1024;
+    const sx = Math.round(eye.x / snap) * snap, sz = Math.round(eye.z / snap) * snap;
+    sun.target.position.set(sx, 0, sz);
+    sun.position.set(sx - 6, 13, sz + 6.5);
+    sun.target.updateMatrixWorld();
+  }
+
+  function project(x, y, z) {
+    point.set(x, y, z).project(camera);
+    return { x: (point.x + 1) / 2 * view.width, y: (1 - point.y) / 2 * view.height, seen: point.z < 1 };
+  }
+
+  function actFor(player, frame) {
+    const { now } = frame;
+    const gesture = player.gesture;
+    if (gesture) return gesture;
+    const squat = now - frame.poops.get(player.id);
+    if (squat < poopDuration) return { kind: 'squat', time: squat };
+    const impact = frame.impacts.get(player.id);
+    if (impact && now - impact.started < 1320) return { kind: impact.action === 'flower' ? 'smitten' : 'splat', time: now - impact.started };
+    const work = frame.works.get(player.id);
+    if (work && now - work.started < 900) return { kind: { water: 'pour', pet: 'wave', feed: 'toss' }[work.kind] ?? 'dig', time: now - work.started, heading: Math.atan2(work.x - player.x, work.y - player.y) };
+    for (const shot of frame.projectiles) if (shot.id === player.id && now - shot.started < 460 && now >= shot.started) return { kind: 'toss', time: now - shot.started };
+    if (player.fishing) return { kind: 'fish', time: now - player.fishingSince };
+    if (player.seat) return { kind: 'sit', time: now };
+    const said = frame.reactions.get(player.id);
+    if (said?.expires > now && !player.speed) {
+      if (said.value === '👋') return { kind: 'wave', time: now };
+      if (said.value === '🎉') return { kind: 'cheer', time: 2400 - (said.expires - now) };
+      return { mood: { '❤️': 'love', '😂': 'happy', '😯': 'wow' }[said.value] ?? 'happy' };
+    }
+    if (player.carrying) return { kind: '🪣🧺'.includes(player.carrying) ? 'haul' : 'carry', time: now };
+    return {};
+  }
+
+  function equip(pet, act, player) {
+    const want = act.kind === 'fish' ? 'rod' : act.kind === 'bonk' ? 'club' : act.kind === 'pour' ? 'can' : act.kind === 'carry' || act.kind === 'haul' ? player.carrying : '';
+    if (pet.gear === want) return;
+    pet.gear = want;
+    pet.hold(!want ? null : want === 'rod' ? grips.rod(items.rod.clone()) : want === 'club' ? grips.club(items.club.clone()) : want === 'can' ? grips.can(items.can.clone()) :
+      grips[act.kind](items.make(want)));
+  }
+
+  const lineMaterial = new THREE.LineBasicMaterial({ color: '#fdfdf0', transparent: true, opacity: .85 });
+  const floatShape = new THREE.SphereGeometry(.075, 10, 8), floatPaint = new THREE.MeshLambertMaterial({ color: '#f0604f' });
+  function fishingLine(pet, player, now) {
+    let line = lines.get(player.id);
+    if (!line) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(14 * 3), 3));
+      line = { rope: new THREE.Line(g, lineMaterial), bob: new THREE.Mesh(floatShape, floatPaint) };
+      line.rope.frustumCulled = false;
+      scene.add(line.rope, line.bob);
+      lines.set(player.id, line);
+    }
+    const cast = Math.min(1, Math.max(0, (now - player.fishingSince - 260) / 420));
+    pet.root.updateWorldMatrix(false, true);
+    const tip = pet.held.localToWorld(new THREE.Vector3(0, 1.24, 0));
+    const pond = nearestPond(player), far = pond.rx > 150 ? .68 : .42;
+    const bx = toX(pond.x + (player.x - pond.x) * far), bz = toZ(pond.y + (player.y - pond.y) * far);
+    const nibble = Math.sin(now / 260) * .02 + (Math.sin(now / 900) > .8 ? Math.sin(now / 45) * .03 : 0);
+    const end = new THREE.Vector3(tip.x + (bx - tip.x) * cast, tip.y + (.06 + nibble - tip.y) * cast + Math.sin(cast * Math.PI) * .5, tip.z + (bz - tip.z) * cast);
+    const at = line.rope.geometry.attributes.position;
+    for (let i = 0; i < 14; i++) {
+      const t = i / 13;
+      at.setXYZ(i, tip.x + (end.x - tip.x) * t, tip.y + (end.y - tip.y) * t - Math.sin(t * Math.PI) * .22 * cast, tip.z + (end.z - tip.z) * t);
+    }
+    at.needsUpdate = true;
+    line.bob.position.copy(end);
+  }
+
+  function garden(frame) {
+    const { now, delta, players, identity } = frame;
+    scenery.update(now, frame.garden);
+    contact.begin();
+    const alive = new Set(), fishing = new Set();
+    drawn = [];
+    for (const player of players) {
+      alive.add(player.id);
+      const pet = actor(actors, player.id, player.animal, { lite: modest && player.id !== identity }, petScale);
+      const seat = player.seat && stool(tables[player.seat.kind], player.seat.index, tables[player.seat.kind].capacity);
+      const x = toX(seat ? seat.x : player.x), z = toZ(seat ? seat.y : player.y);
+      const height = seat ? .24 : 0;
+      const act = actFor(player, frame);
+      if (player.fishing) pet.heading = Math.atan2(nearestPond(player).x - player.x, nearestPond(player).y - player.y);
+      else if (seat) pet.heading = seat.heading;
+      else if (act.heading !== undefined) pet.heading = act.heading;
+      else if (player.speed > .02) pet.heading = Math.atan2(player.vx, player.vy);
+      else if (act.kind === 'wave' || act.mood) pet.heading *= .9;
+      equip(pet, act, player);
+      pet.dress(player.outfit);
+      pet.fade(player.online);
+      pet.root.position.set(x, height, z);
+      pet.update(delta, now, { ...act, speed: seat || act.kind === 'fish' ? 0 : player.speed });
+      contact.add(x, z, .46 - pet.lift * .2);
+      if (player.fishing) { fishing.add(player.id); fishingLine(pet, player, now); }
+      if (player.speed > .5 && (pet.dustAt ?? 0) < now) { pet.dustAt = now + 190; effects.dust(x, z); }
+      drawn.push({ player, x, z, height });
+    }
+    for (const [id, line] of lines) if (!fishing.has(id)) { line.rope.removeFromParent(); line.rope.geometry.dispose(); line.bob.removeFromParent(); lines.delete(id); }
+    for (const [kind, seats] of Object.entries(frame.bots)) for (const { id, index } of seats) {
+      const key = kind + id, spot = stool(tables[kind], index, tables[kind].capacity);
+      alive.add(key);
+      const pet = actor(actors, key, botAnimals[Number(id.split('-').at(-1))], { lite: true }, petScale);
+      pet.heading = spot.heading;
+      pet.root.position.set(toX(spot.x), .24, toZ(spot.y));
+      pet.update(delta, now, { kind: 'sit', time: now });
+      contact.add(toX(spot.x), toZ(spot.y), .4);
+    }
+    sweep(actors, alive);
+    const small = new Set();
+    for (const child of frame.children) {
+      small.add(child.id);
+      const pet = actor(kids, child.id, child.animal, { lite: true }, childScale);
+      if (child.speed > .02) pet.heading = Math.atan2(child.vx, child.vy);
+      pet.root.position.set(toX(child.x), 0, toZ(child.y));
+      pet.update(delta, now, child.following === null ? { kind: 'think', time: now, speed: child.speed } : { speed: child.speed, mood: child.speed ? 'happy' : undefined });
+      contact.add(toX(child.x), toZ(child.y), .28);
+    }
+    sweep(kids, small);
+    vendor.update(delta, now, frame.marketThrowing ? { kind: 'toss', time: now % 520, mood: 'dizzy' } : {});
+
+    for (const pile of frame.garden.piles) if (!piles.has(pile.id)) {
+      const mesh = items.make('poop');
+      mesh.position.set(toX(pile.x), 0, toZ(pile.y)); mesh.castShadow = true;
+      scene.add(mesh); piles.set(pile.id, { mesh, born: now });
+    }
+    for (const [id, pile] of piles) {
+      if (!frame.garden.piles.some(entry => entry.id === id)) { pile.mesh.removeFromParent(); piles.delete(id); continue; }
+      const age = (now - pile.born) / 420;
+      pile.mesh.scale.setScalar(1.15 * (age < 1 ? Math.max(.01, 1 + Math.sin(age * 9) * .25 * (1 - age)) * Math.min(1, age * 3) : 1));
+    }
+    fly(frame);
+    if (frame.garden.houseActive && Math.random() < delta * 7) effects.hearts(toX(loveHouse.x), 2.1, toZ(loveHouse.y) + .7);
+    for (const gesture of frame.gestures) {
+      if (gesture.action === 'hug' && Math.random() < delta * 8) effects.hearts(toX(gesture.pose.center.x), 1.25, toZ(gesture.pose.center.y));
+      if (gesture.action === 'bonk' && gesture.pose.hit && clubs + 200 < now) { clubs = now; effects.burst(toX(gesture.pose.target.x), 1.2, toZ(gesture.pose.target.y), ['#ffe27a', '#fff6d5', '#ffb24d'], 7); }
+    }
+    if (!still.matches && Math.abs(eye.x) < 13 && Math.abs(eye.z) < 9 && Math.random() < delta * 5) effects.petal(eye.x + (Math.random() - .3) * 14, 5, eye.z + (Math.random() - .6) * 9);
+    const own = players.find(player => player.id === identity);
+    creatures.update(delta, now, frame.time, eye, own, contact);
+    farmland.update(now, frame.time, eye, frame.farm, new Map(players.map(player => [player.id, player.name])), identity);
+    wilds.update(delta, now, eye, still.matches);
+    contact.end();
+  }
+
+  function fly(frame) {
+    const { now, projectiles, players } = frame;
+    const live = new Set();
+    for (const shot of projectiles) {
+      const progress = (now - shot.started) / 480;
+      if (progress < 0 || progress >= 1) continue;
+      live.add(shot);
+      let mesh = shots.get(shot);
+      if (!mesh) {
+        mesh = items.make(shot.icon ?? gardenActions[shot.action].icon);
+        mesh.scale.setScalar(1.3); mesh.castShadow = true;
+        scene.add(mesh); shots.set(shot, mesh);
+      }
+      const target = players.find(player => player.id === shot.target) ?? shot.to;
+      const x = shot.from.x + (target.x - shot.from.x) * progress, y = shot.from.y + (target.y - shot.from.y) * progress;
+      mesh.position.set(toX(x), .75 + Math.sin(progress * Math.PI) * 1.35, toZ(y));
+      mesh.rotation.set(progress * 9, progress * 6, 0);
+    }
+    for (const [shot, mesh] of shots) if (!live.has(shot)) {
+      mesh.removeFromParent(); shots.delete(shot);
+      const target = drawn.find(entry => entry.player.id === shot.target);
+      if (!target || now - shot.started > 900) continue;
+      if (shot.action === 'flower') effects.hearts(target.x, 1.1, target.z, 6);
+      else effects.burst(target.x, .9, target.z, shot.action === 'poop' ? ['#8a5a3a', '#a97650', '#6f452c'] : ['#ffe27a', '#fff6d5', '#8fc3ee']);
+    }
+  }
+
+  function overlays(frame) {
+    labels.begin();
+    const { now, identity } = frame;
+    for (const { player, x, z, height } of drawn) {
+      const spot = project(x, height + 1.52, z);
+      if (!spot.seen) continue;
+      labels.name(player, spot, player.id === identity);
+      const impact = frame.impacts.get(player.id);
+      const bubble = frame.speech.get(player.id), reaction = frame.reactions.get(player.id);
+      if (bubble?.expires > now) labels.speech(player.id, spot, bubble.value, player.id === identity, view.width);
+      const mark = impact && now - impact.started < 1320 ? gardenActions[impact.action].impact : reaction?.expires > now ? reaction.value : '';
+      if (mark) labels.mark(player.id, spot, mark, bubble?.expires > now);
+    }
+    if (identity) {
+      for (const [kind, entry] of Object.entries(tables)) labels.place(kind, project(toX(entry.x), 1.62, toZ(entry.y)), entry.label);
+      const own = drawn.find(({ player }) => player.id === identity)?.player;
+      if (own) for (const beast of creatures.list) if (Math.hypot(beast.x - own.x, beast.y - own.y) < 190) labels.place(beast.id, project(toX(beast.x), beasts[beast.kind].tall + .3, toZ(beast.y)), beasts[beast.kind].label);
+      labels.place('house', project(toX(loveHouse.x), 3.35, toZ(loveHouse.y)), 'Nhà tình yêu');
+    }
+    labels.end();
+  }
+
+  function render(frame) {
+    if (lost) return;
+    const started = performance.now();
+    renderer.info.reset();
+    clock.value = still.matches ? 0 : frame.now / 1000;
+    watch(frame.rawDelta);
+    portraits.paint(renderer, view, frame);
+    if (inTable) {
+      table.render(renderer, frame);
+      return;
+    }
+    const own = frame.players.find(player => player.id === frame.identity);
+    const visitor = frame.garden.visitors.includes(frame.identity);
+    garden(frame);
+    const target = own ? { x: toX(own.x), z: toZ(own.y) } : visitor ? { x: toX(loveHouse.x), z: toZ(loveHouse.doorY) } : null;
+    follow(frame.delta, target, visitor || Boolean(own?.gesture && own.gesture.kind));
+    if (own) {
+      point.set(target.x, .7, target.z).applyMatrix4(camera.matrixWorldInverse);
+      focus.point.value.set(point.x / -point.z, point.y / -point.z, -point.z, .15);
+    } else focus.point.value.w = 0;
+    effects.update(frame.delta);
+    overlays(frame);
+    renderer.setClearAlpha(1);
+    renderer.render(scene, camera);
+    api.stats = { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, level, cpu: performance.now() - started };
+  }
+
+  const api = {
+    stats: null, resize, render, setTable, table,
+    preview: portraits.set,
+    /** What is under a point of the garden canvas. */
+    pick(viewX, viewY, identity) {
+      const list = drawn.filter(({ player }) => player.id !== identity && player.online).sort((a, b) => b.z - a.z);
+      for (const { player, x, z, height } of list) {
+        const top = project(x, height + 1.5, z), foot = project(x, height, z), wide = (foot.y - top.y) * .38 + 6;
+        if (Math.abs(viewX - foot.x) < wide && viewY > top.y - 4 && viewY < foot.y + 10) return { player };
+      }
+      const roof = project(toX(loveHouse.x), 3, toZ(loveHouse.y)), door = project(toX(loveHouse.x), 0, toZ(loveHouse.doorY));
+      if (Math.abs(viewX - door.x) < (door.y - roof.y) * .42 && viewY > roof.y && viewY < door.y + 12) return { house: true };
+      for (const beast of creatures.list) {
+        if (!beast.root.visible) continue;
+        const tall = beasts[beast.kind].tall, top = project(toX(beast.x), tall, toZ(beast.y)), foot = project(toX(beast.x), 0, toZ(beast.y));
+        if (Math.abs(viewX - foot.x) < (foot.y - top.y) * .42 + 10 && viewY > top.y - 6 && viewY < foot.y + 12) return { beast: beast.id };
+      }
+      ray.setFromCamera(new THREE.Vector2(viewX / view.width * 2 - 1, 1 - viewY / view.height * 2), camera);
+      return ray.ray.intersectPlane(floor, point) ? { ground: { x: fromX(point.x), y: fromZ(point.z) } } : {};
+    },
+    /** Fields changed: draw them again at the next frame. */
+    soil() { farmland.refresh(); },
+    /** Splashes, dust and hearts for something that happened in the garden. */
+    work({ kind, x, y, crop }) {
+      const px = toX(x), pz = toZ(y);
+      farmland.refresh();
+      if (kind === 'water') for (let i = 0; i < 3; i++) setTimeout(() => effects.burst(px, .7, pz, ['#8fd8f5', '#c8f0ff', '#6fc0ea'], 8), 180 + i * 170);
+      else if (kind === 'harvest') { effects.burst(px, .5, pz, ['#ffe27a', '#fff6d5', '#a9dc6a'], 12); effects.confetti(px, .8, pz, 8); }
+      else if (kind === 'worm') effects.burst(px, .4, pz, ['#a8d86a', '#86c24a'], 6);
+      else if (kind === 'pick') effects.burst(px, .4, pz, ['#fff6d5', '#ffe27a', '#ffffff'], 9);
+      else effects.burst(px, .25, pz, ['#a97650', '#8a5a3a', '#c79a6c'], 8);
+    },
+    cheerBeast(id, now) {
+      const beast = creatures.cheer(id, now);
+      if (beast) effects.hearts(toX(beast.x), beasts[beast.kind].tall * .85, toZ(beast.y), 7);
+    },
+    /** Screen position of an actor, for menus. */
+    locate(id) {
+      const entry = drawn.find(({ player }) => player.id === id);
+      return entry && project(entry.x, entry.height + .8, entry.z);
+    },
+    clear() {
+      for (const map of [actors, kids]) sweep(map, new Set());
+      for (const { mesh } of piles.values()) mesh.removeFromParent();
+      piles.clear(); effects.clear(); labels.clear(); eye.ready = false;
+    },
+  };
+  home = canvas.parentElement;
+  resize();
+  renderer.compile(scene, camera);
+  return api;
+}
+
+/** Soft discs that keep feet on the ground even when real shadows are off. */
+function contactShadows(scene, count) {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 64;
+  const ctx = canvas.getContext('2d'), glow = ctx.createRadialGradient(32, 32, 4, 32, 32, 32);
+  glow.addColorStop(0, 'rgba(40,70,45,.5)'); glow.addColorStop(.55, 'rgba(40,70,45,.3)'); glow.addColorStop(1, 'rgba(40,70,45,0)');
+  ctx.fillStyle = glow; ctx.fillRect(0, 0, 64, 64);
+  const mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(canvas), transparent: true, depthWrite: false }), count);
+  mesh.frustumCulled = false; mesh.renderOrder = 1;
+  scene.add(mesh);
+  const m = new THREE.Matrix4();
+  let used = 0;
+  return {
+    begin() { used = 0; },
+    add(x, z, r, y = .02) { if (used < count) mesh.setMatrixAt(used++, m.makeScale(r, 1, r * .85).setPosition(x, y, z)); },
+    end() { mesh.count = used; mesh.instanceMatrix.needsUpdate = true; },
+  };
+}
+
+/** Small character pictures for the lobby, the mirror and lists, drawn with the same renderer. */
+function createPortraits(library) {
+  const scene = new THREE.Scene();
+  const sun = lights(scene);
+  sun.position.set(-3, 5, 6);
+  const camera = new THREE.PerspectiveCamera(22, 1, .1, 40);
+  const jobs = new Map(), pets = new Map();
+  return {
+    /** target: 2D canvas. options: animal, outfit, act, turn, live (repaint every frame), when. null stops it. */
+    set(target, options) { if (options) jobs.set(target, Object.assign(options, { fresh: true })); else jobs.delete(target); },
+    paint(renderer, view, frame) {
+      for (const [target, job] of jobs) {
+        if ((!job.live && !job.fresh) || job.when?.() === false) continue;
+        job.fresh = false;
+        const key = target.id || job.animal;
+        let pet = pets.get(key);
+        if (!pet || pet.animal !== job.animal) {
+          pet?.dispose();
+          pet = new Pet(library, job.animal, { seed: 1.2 });
+          pets.set(key, pet);
+          scene.add(pet.root);
+        }
+        for (const other of pets.values()) other.root.visible = other === pet;
+        pet.dress(job.outfit);
+        pet.heading = job.turn?.(frame.now) ?? .22;
+        const steps = job.live ? 1 : 40;
+        for (let i = 0; i < steps; i++) pet.update(job.live ? frame.delta : .03, job.live ? frame.now : 1500, job.act?.(frame.now) ?? {});
+        const ratio = renderer.getPixelRatio();
+        const fit = Math.min(1 / ratio, view.width / target.width, view.height / target.height);
+        const w = target.width * fit, h = target.height * fit;
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        const back = job.close ? 4.7 : 7;
+        camera.position.set(0, job.close ? 1.55 : 1.8, back); camera.lookAt(0, job.close ? 1.42 : 1.16, 0);
+        const canvas = renderer.domElement;
+        renderer.setViewport(0, 0, w, h); renderer.setScissor(0, 0, w, h); renderer.setScissorTest(true);
+        renderer.setClearColor(0x000000, 0);
+        renderer.render(scene, camera);
+        const ctx = target.getContext('2d');
+        ctx.clearRect(0, 0, target.width, target.height);
+        ctx.drawImage(canvas, 0, canvas.height - h * ratio, w * ratio, h * ratio, 0, 0, target.width, target.height);
+        renderer.setScissorTest(false);
+        renderer.setViewport(0, 0, view.width, view.height);
+      }
+    },
+  };
+}

@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Vườn Thú Tụ Hội</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/garden-ui.css">
+  <script type="module" src="/app.mjs"></script>
+</head>
+<body>
+  <header class="header">
+    <a class="brand" href="/"><span class="brand-seal" aria-hidden="true">✿</span> Vườn Thú Tụ Hội</a>
+    <div class="header-actions">
+      <span id="connection" role="status"></span><button id="invite" class="button small" hidden>♟ Mời bạn</button>
+      <button id="drawer" aria-controls="sidebar" aria-label="Trò chuyện trong phòng" class="button hud-icon" aria-expanded="false" hidden>💬<b id="unread" hidden></b></button>
+      <button id="sound" class="button hud-icon" type="button" aria-label="Bật tắt âm thanh" aria-pressed="true">🔊</button>
+      <button id="room-menu" class="button hud-icon" aria-label="Menu phòng">⚙</button>
+    </div>
+  </header>
+  <main>
+    <div class="layout">
+      <section class="scene" aria-label="Khu vườn">
+        <canvas id="garden" width="900" height="560" aria-label="Bản đồ vườn và bốn bàn chơi"></canvas>
+        <div id="garden-tags" class="garden-tags" aria-hidden="true"></div>
+        <nav class="quick-tools" aria-label="Tiện ích trong vườn">
+          <button type="button" id="bag-open">🎒<span>Túi đồ</span></button>
+          <button type="button" id="goals-open">📋<span>Nhiệm vụ</span></button>
+          <button type="button" id="wardrobe-open" hidden>🏪<span>Cửa hàng</span></button>
+        </nav>
+        <button id="minimap" class="minimap" type="button" aria-label="Mở bản đồ lớn" hidden><canvas id="minimap-canvas" width="340" height="250"></canvas><span id="region-name"></span></button>
+        <div id="scene-hud" class="scene-hud" hidden>
+          <div class="context-actions"><button id="farm-action" class="button primary" hidden></button><button id="feed-action" class="button" hidden>💩 Bón phân</button><button id="pick-action" class="button primary" hidden></button><button id="beast-action" class="button primary" hidden></button><button id="beast-feed" class="button" hidden></button><button id="sell-goods" class="button primary" hidden></button><button id="store" class="button" hidden>Bỏ vào xô</button><button id="carry" class="button" hidden>Xách xô</button><button id="sell" class="button primary" hidden>Đi bán</button><button id="child-sale" class="button" hidden>Gửi bé · 5 xu</button></div>
+          <button id="house-action" class="button" type="button" hidden>🏠 Vào nhà</button>
+          <button id="fish" class="button" hidden>🎣 Câu cá</button>
+          <button id="near-table" class="button" hidden></button>
+          <details class="garden-emotes" open><summary aria-label="Chọn biểu cảm">☺</summary><div id="emoji-list" class="emojis" aria-label="Biểu cảm"></div></details>
+        </div>
+        <div class="catch-hud"><div id="fish-counter" class="fish-counter" hidden></div><span id="wallet" hidden></span></div>
+        <button id="poop-action" class="button small" type="button" hidden>💩 Đi ỉa</button>
+        <section id="target-menu" class="target-menu" aria-label="Hành động với nhân vật" hidden>
+          <div class="section-heading"><strong id="target-name"></strong><button id="close-target" class="button small" type="button" aria-label="Đóng hành động">×</button></div>
+          <div id="target-actions"></div>
+        </section>
+        <div id="walk-pad" class="walk-pad" hidden>
+          <button id="joystick" type="button" aria-label="Cần điều khiển di chuyển, nhấn giữ và kéo">
+            <span id="joystick-thumb" aria-hidden="true"></span>
+          </button>
+        </div>
+        <section id="lobby" class="lobby">
+          <div class="arrival">
+          <div class="arrival-art" aria-hidden="true"><div class="sun"></div><div class="hill far"></div><div class="hill"></div><canvas id="hero-pet" width="300" height="220"></canvas><span class="arrival-flowers">✿　✧　❀</span></div>
+          <form id="join" class="join">
+            <h1 id="join-title">Hẹn nhau trong vườn</h1>
+            <p class="arrival-copy">Chọn bạn thú để dạo vườn, thả câu và ngồi vào bàn cùng bạn bè.</p>
+            <label for="nickname">Biệt danh</label>
+            <input id="nickname" name="nickname" autocomplete="nickname" maxlength="20" placeholder="Nhập tên của bạn" required>
+            <fieldset><legend>Chọn bạn thú</legend><div class="choices">
+              <label><input type="radio" name="animal" value="corgi" checked><span><canvas width="68" height="60" data-animal="corgi"></canvas>Corgi</span></label>
+              <label><input type="radio" name="animal" value="cat"><span><canvas width="68" height="60" data-animal="cat"></canvas>Mèo cam</span></label>
+              <label><input type="radio" name="animal" value="rabbit"><span><canvas width="68" height="60" data-animal="rabbit"></canvas>Thỏ trắng</span></label>
+              <label><input type="radio" name="animal" value="panda"><span><canvas width="68" height="60" data-animal="panda"></canvas>Gấu trúc</span></label>
+              <label><input type="radio" name="animal" value="duck"><span><canvas width="68" height="60" data-animal="duck"></canvas>Vịt vàng</span></label>
+              <label><input type="radio" name="animal" value="fox"><span><canvas width="68" height="60" data-animal="fox"></canvas>Cáo đỏ</span></label>
+            </div></fieldset>
+            <details class="restore-profile"><summary>Dùng hồ sơ từ thiết bị khác</summary><input id="restore-code" type="password" autocomplete="off" maxlength="32" aria-label="Mã hồ sơ cá nhân" placeholder="Dán mã hồ sơ cá nhân"></details>
+            <button id="enter" class="button primary" type="submit">Tạo phòng</button>
+          </form></div>
+        </section>
+      </section>
+      <aside id="sidebar" class="sidebar" hidden>
+        <div class="room-heading"><strong>💬 Phòng của bạn</strong><button id="room-close" aria-label="Thu gọn" type="button">−</button></div>
+        <nav class="room-tabs" aria-label="Nội dung phòng">
+          <button type="button" data-tab="chat" aria-pressed="true">Trò chuyện</button>
+          <button type="button" data-tab="games" aria-pressed="false">Bàn chơi</button>
+          <button type="button" data-tab="room" aria-pressed="false">Trong vườn</button>
+        </nav>
+        <section class="side-section" data-pane="room" hidden><div class="section-heading"><h2>Trong vườn</h2><span id="population"></span></div><ul id="players"></ul></section>
+        <section class="side-section" data-pane="games" hidden><h2>Bàn trò chơi</h2><div id="table-list"></div></section>
+        <section class="side-section chat" data-pane="chat">
+          <div class="section-heading"><h2>Trò chuyện</h2><button id="voice-toggle" class="button small" type="button" aria-pressed="false">🎙 Nói trực tiếp</button></div>
+          <div id="messages" role="log" aria-live="polite"></div>
+          <form id="chat-form"><input id="chat-input" maxlength="160" aria-label="Tin nhắn" placeholder="Nhắn gì đó…" required><button class="button primary small" aria-label="Gửi tin nhắn">Gửi</button></form>
+          <div class="voice-info"><span id="voice-status" role="status" hidden></span><button id="voice-listen" type="button" class="button small" hidden>Bật loa</button></div>
+        </section>
+        <section class="side-section market-guide" data-pane="room" hidden><details><summary>Quầy hàng · Bảng giá</summary><div id="prices"></div></details></section>
+        <section class="side-section sound-tools" data-pane="room" hidden><label><input id="music-on" type="checkbox"> 🎵 Nhạc nền</label><label><input id="fx-on" type="checkbox"> 🔔 Hiệu ứng</label></section>
+        <section class="side-section room-tools" data-pane="room" hidden>
+          <details id="network"><summary>Kết nối</summary><p id="network-stats" class="muted"></p></details>
+          <button id="save-profile" class="button small" type="button">Mã hồ sơ</button>
+          <button id="exit-room" class="button small" type="button">Rời phòng</button>
+        </section>
+      </aside>
+    </div>
+    <p id="controls-hint" hidden>WASD / phím mũi tên để đi · E để trồng cây, nhặt đồ, vào bàn hoặc câu cá · M để mở bản đồ · Bấm vào bạn thú để tương tác</p>
+    <dialog id="game-panel" aria-labelledby="game-title">
+      <div class="game-heading"><h2 id="game-title"></h2><button id="leave-table" class="button small" type="button">Rời bàn</button></div>
+      <p id="table-offline" class="offline" role="status" hidden>Mất kết nối. Đang chờ vào lại bàn…</p>
+      <p id="table-notice" class="offline" role="status" hidden></p>
+      <div class="table-layout">
+        <section class="table-view" aria-label="Nhân vật quanh bàn">
+          <div id="table-stage" class="table-stage">
+            <canvas id="table-canvas" width="760" height="390" aria-label="Bàn và hoạt ảnh người chơi"></canvas>
+            <div id="table-center"></div>
+            <div id="table-marks" aria-hidden="true"></div>
+            <div id="table-seats" class="table-seats"></div>
+            <section id="table-target" class="target-menu table-target" aria-label="Tương tác với người cùng bàn" hidden>
+              <div class="section-heading"><strong id="table-target-name"></strong><button id="close-table-target" class="button small" type="button" aria-label="Đóng hành động">×</button></div>
+              <div id="table-target-actions"></div>
+            </section>
+          </div>
+          <div class="table-toolbar">
+            <p id="table-cue" class="table-cue" role="status"></p>
+            <div class="table-expressions">
+              <button id="table-emoji-toggle" type="button" class="button small" aria-controls="table-emojis" aria-expanded="false">😊 Cảm xúc</button>
+              <div id="table-emojis" class="emojis" aria-label="Cảm xúc tại bàn" hidden></div>
+            </div>
+          </div>
+        </section>
+        <div id="game-content"></div>
+      </div>
+    </dialog>
+    <dialog id="utility-panel" aria-labelledby="utility-title"><div class="game-heading"><h2 id="utility-title"></h2><form method="dialog"><button class="button small">Đóng</button></form></div><div id="utility-content"></div></dialog>
+    <dialog id="closet" aria-labelledby="closet-title"><div class="game-heading"><h2 id="closet-title">Phòng thay đồ</h2><button id="closet-close" class="button small">Đóng</button></div><div class="closet-layout"><div class="mirror"><canvas id="mirror" width="220" height="220" aria-label="Xem thử trang phục"></canvas><strong id="closet-coins"></strong></div><div><div id="closet-tabs" class="tabs"></div><div id="closet-items"></div><p id="closet-notice" role="status"></p></div></div></dialog>
+    <dialog id="map-panel" aria-labelledby="map-title"><div class="game-heading"><h2 id="map-title">Bản đồ</h2><form method="dialog"><button class="button small">Đóng</button></form></div><p class="muted">Chạm một nơi để tự đi tới đó.</p><canvas id="map-canvas" width="1240" height="880" aria-label="Bản đồ toàn khu đất"></canvas><div id="map-places"></div></dialog>
+    <dialog id="seed-panel" aria-labelledby="seed-title"><div class="game-heading"><h2 id="seed-title">Chọn hạt giống</h2><form method="dialog"><button class="button small">Đóng</button></form></div><div id="seed-list"></div><button id="buy-manure" class="button small" type="button"></button></dialog>
+    <dialog id="child-panel"><div class="game-heading"><h2>Gửi bé tại quầy</h2><button id="child-close" class="button small">Đóng</button></div><p>Chọn một bé để nhận 5 xu. Bé sẽ rời đàn.</p><div id="child-options"></div></dialog>
+    <div class="rotate-screen"><span aria-hidden="true">⤾</span><strong>Xoay ngang để vào vườn</strong><p>Giữ điện thoại nằm ngang để thấy bàn chơi và cần di chuyển.</p></div>
+    <dialog id="profile-panel" aria-labelledby="profile-title"><form method="dialog"><div class="game-heading"><h2 id="profile-title">Mã hồ sơ cá nhân</h2><button class="button small">Đóng</button></div><p>Dùng mã này để mở lại ví và tủ đồ khi đổi thiết bị hoặc địa chỉ ngrok. Giữ mã cho riêng bạn.</p><input id="profile-code" readonly aria-label="Mã hồ sơ của bạn"></form></dialog>
+    <dialog id="invite-panel" aria-labelledby="invite-title"><form method="dialog"><div class="game-heading"><h2 id="invite-title">Link mời</h2><button class="button small">Đóng</button></div><input id="invite-url" aria-label="Link mời vào phòng" readonly></form></dialog>
+    <output id="toast" role="status" hidden></output>
+  </main>
+</body>
+</html>

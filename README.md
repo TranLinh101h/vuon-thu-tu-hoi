@@ -1,0 +1,103 @@
+# Vườn Thú Tụ Hội
+
+Game web 3D cho 1–6 người. Corgi, mèo cam, thỏ trắng, gấu trúc, vịt vàng và cáo đỏ cùng dạo vườn, trò chuyện, câu cá và chơi bốn bàn. Nhân vật đi hai chân và mặc trang phục riêng.
+
+## Kế hoạch thiết kế của đợt cập nhật
+
+| Phần | Thiết kế và mục tiêu kiểm tra |
+| --- | --- |
+| Vào vườn | Chọn một trong sáu thú và thấy ngay dáng đứng của nhân vật. Trên điện thoại, xoay ngang để cần di chuyển và nút tương tác nằm ở hai phía. |
+| Chơi tại bàn | Giữ sân khấu bên cạnh bảng điều khiển. Tên ghế đang rút hoặc đánh có dấu chỉ lượt. Vé Lô tô chuyển bằng năm thẻ. Bầu cua hiển thị tiền riêng, tổng từng cửa và thời gian còn lại. |
+| Kiếm và dùng xu | Hồ → cầm trên tay hoặc bỏ vào xô → quầy → ví. Phòng thay đồ có gương thử, giá và trạng thái sở hữu. Máy chủ quản lý phí, cược và tiền bán. |
+
+## Bản 3D
+
+Game vẽ bằng WebGL 2 qua Three.js. Máy không có WebGL 2 hoặc không tải được phần 3D sẽ tự dùng bản vẽ 2D cũ. Có thể mở bản 2D bằng cách thêm `?2d=1` vào địa chỉ, trước dấu `#`. Khi khung hình bị chậm, game tự giảm độ phân giải rồi tắt bóng đổ.
+
+Người chơi chỉ cần `npm ci` và `npm start`, vì hai tệp 3D đã dựng sẵn nằm trong `public`:
+
+| Tệp | Tạo từ | Lệnh dựng lại sau khi sửa |
+| --- | --- | --- |
+| `public/models.bin` | `art3d/` (hình dáng, màu lông, biểu cảm, đồ vật) | `npm run models` |
+| `public/game3d.js` | `src3d/` (khu vườn, bàn chơi, hoạt ảnh, camera) | `npm run build` |
+
+`public/motion.mjs` làm mượt di chuyển: nhân vật của mình phản hồi ngay rồi khớp dần với máy chủ, người khác được vẽ trễ khoảng 0,13–0,28 giây để không bị giật khi mạng chập chờn. Cần điều khiển trên điện thoại đi được mọi hướng, kéo nhẹ thì đi chậm.
+
+## Khu đất, nông trại và khám phá
+
+- **Khu đất** rộng khoảng 13 lần vườn cũ. Bốn cổng rào dẫn ra Rừng Thông (bắc), Rừng Trúc và Đồng Voi (đông), Nông trại (nam), Rừng Phong, Hồ lớn và Rừng Nấm (tây). Hồ lớn cũng câu cá được.
+- **Bản đồ nhỏ** ở góc phải cho biết hướng đi, bạn bè và các nơi gần đó. Chạm vào (hoặc nhấn M) để mở bản đồ lớn, chạm một nơi để tự đi tới.
+- **Nông trại:** mỗi người có 6 luống riêng. Gieo hạt, tưới khi thấy 💧, bắt sâu khi thấy 🐛, bón phân (nhặt 💩 hoặc mua 2 xu) để được gấp đôi quả, thu hoạch rồi mang 🧺 đến quầy bán. Cây chỉ lớn khi đất còn ướt. Bạn bè có thể tưới và bắt sâu giúp nhau, chỉ chủ luống được gieo và thu hoạch. Luống được lưu trong hồ sơ.
+- **Rừng:** 9 loài thú hoang (21 con). Vuốt ve để ghi vào Sổ khám phá, cho ăn món chúng thích để nhận quà. Nhặt quả thông, măng, nấm, lá phong, lông vũ và pha lê để bán. Lần đầu tới một vùng được 3 xu, làm quen một loài được 4 xu.
+- **Âm thanh:** nhạc riêng cho từng vùng và bàn chơi, tạo ngay trong trình duyệt từ `public/sound.mjs`, không cần tệp nhạc. Bật tắt bằng nút 🔊 hoặc chọn riêng nhạc và hiệu ứng trong ⚙ → Trong vườn.
+
+Giá hạt, giá bán và thời gian lớn nằm ở đầu `public/farm.mjs`. Vị trí rừng, đường mòn và luống nằm trong `public/world.mjs`.
+
+## Chạy trên Mac
+
+Mở Terminal từ thư mục dự án rồi chạy:
+
+```sh
+cd "$HOME/Documents/MyProject/online game/game"
+npm ci
+npm start
+```
+
+Nếu tải gói ZIP, giải nén và chạy hai lệnh npm bên trong thư mục `game` đã giải nén. Cần Node.js 20 trở lên. Nếu đã chạy `npm ci` cho phiên bản hiện tại, chỉ cần chạy `npm start` ở các lần sau. Mở [http://127.0.0.1:3000](http://127.0.0.1:3000), đặt biệt danh, chọn nhân vật và tạo phòng. Nút **Mời bạn** lấy link mở phòng từ cùng địa chỉ đã dùng để vào game. Có thể thử nhiều người trên một máy bằng cách mở link ở các hồ sơ trình duyệt độc lập.
+
+- Máy tính dùng WASD hoặc phím mũi tên. Chọn **Đến bàn** trong danh sách để tự đi tới ghế. Khi tự đi, dùng cần hoặc phím hướng để hủy hành trình. Đến gần bàn, nhấn E hoặc chọn **Vào bàn**.
+- Điện thoại chơi ngang, dùng cần điều khiển góc dưới bên trái. Nút **Phòng & chat** mở danh sách bàn và tin nhắn. Đến gần bàn sẽ hiện nút vào bàn.
+- Lô tô có 6 ghế và tối đa 5 bot. Xì dách có 3 ghế và tối đa 2 bot. Tiến lên có 6 ghế, tối đa 5 bot hoặc 4 người thật. Ở cả bốn bàn, người thật ngồi đầu tiên đang online là chủ bàn. Chủ bấm **Bắt đầu** hoặc **Chơi ván mới**. Ba bàn Lô tô, Xì dách và Tiến lên tự thêm một bot nếu chỉ có một người. Khách thiếu xu cho ván mới trở về vườn. Chủ thiếu xu sẽ được báo số xu cần có. Bot chỉ chiếm ghế ở bàn. Khi Tiến lên đủ 6 ghế hoặc đủ 4 người thật, khách chờ tới khi có ghế trống. Ở Lô tô và Xì dách, khách có thể thay bot giữa hai ván.
+- Dùng nút **Rời bàn** hoặc phím Esc để quay lại vườn. **Rời phòng** trả chỗ ngay để bạn khác vào. Khi mất mạng hoặc tải lại trang, game giữ chỗ tối đa 60 giây để bạn trở lại trong chính tab đó.
+- Tin nhắn mới hiện trên đầu người gửi trong vài giây. Trong khung trò chuyện, tin của bạn ở bên phải và tin của người khác ở bên trái.
+- Đến bờ hồ, chạm **Câu cá**, chạm hồ hoặc nhấn E. Hồ có tám loại cá (40% tổng cộng) và ba món đồ (60% tổng cộng): chiếc dép 25%, chiếc ủng 20% và cây chà bồn cầu 15%. Di chuyển sẽ thu cần. Chọn **Mang đến quầy** để tự đi bán hoặc **Bỏ vào xô** để câu tiếp. Chọn **Xách xô** rồi mang đến quầy để bán cả xô. Mỗi đồ vật bán được 0 xu và chủ quầy ném trả.
+- Vào bàn để mở màn hình riêng với các nhân vật và bot ngồi quanh bàn. Bấm một người cùng bàn để tương tác ngay giữa ván. Nút **Cảm xúc** hiện cảm xúc trên đầu nhân vật.
+- Bấm hoặc chạm một bạn thú để mở ba hành động: **Chọi cứt**, **Thả hoa**, **Chọi dép lào**. Mỗi hành động có hiệu ứng riêng trên nhân vật nhận.
+- Khi lại gần người chơi ngoài vườn, bấm nhân vật để dùng **Ôm** hoặc **Đánh**. Ôm làm hai nhân vật xoay cùng nhau và hiện trái tim. Đánh dùng gậy hoạt hình gõ ba lần, người kia giật mình theo từng nhịp.
+- Chọn **Nói trực tiếp** để vào chat giọng nói WebRTC với những người đã bật mic trong cùng phòng. Cần quyền mic và trang HTTPS hoặc localhost. Bấm **Tắt mic** để rời kênh. Nếu trình duyệt chặn phát âm thanh tự động, chạm **Bật loa**.
+- Đi đến cửa **Nhà tình yêu**, bấm nút hoặc nhấn E. Khi hai người cùng vào, nhà hiện trái tim trong 3 giây rồi cả hai bước ra cùng một bé con. Bé đi theo người gần hơn trong hai người đó và biến mất khi một trong hai mất kết nối. Mỗi cặp có tối đa 10 bé. Bé đầu đàn đi theo người gần hơn trong cặp, các bé sau đi nối đuôi. Các bé chờ ngoài cửa khi cha hoặc mẹ vào nhà. Người chơi và các bé có thể đi xuyên qua nhau khi gặp trên đường. Bé mới giống người vào trước trong lượt đó. Khi đã đủ 10 bé, hai người vẫn có thể vào nhà.
+- Nút **Đi ỉa** ở góc phải tạo hoạt ảnh tại chỗ. Đống phân xuất hiện sau hoạt ảnh và tồn tại 15 giây.
+- Hồ sơ mới nhận **15 xu Meo Meo**. Lô tô thu theo số vé thực mua. Xì dách và Tiến lên chỉ cộng/trừ vào kết quả cuối ván. Khi chơi bài, ví giữ đủ số xu có thể thua: Tiến lên 5 xu, Xì dách 10 xu mỗi dân và nhà cái 10 xu cho mỗi tụ đối diện. Bầu cua trừ đúng tiền đặt ở từng cửa. Ván bị hủy hoàn tiền vé và giải phóng xu đang giữ.
+- Bảng giá thu mua theo xu mỗi con gồm cá rô 3, cá trê 4, cá chép 5, cá diếc 5, cá lóc 7, cá sặc 8, cá bống 10 và cá koi 15. Cha hoặc mẹ có thể đến quầy, chọn một bé để gửi và nhận **5 xu**. Bé rời đàn sau khi giao.
+- Mở **Phòng thay đồ**, chọn mũ/nón, đồ đeo mặt, áo, quần hoặc đồ đeo lưng (36 món). Chạm món đồ để xem thử. Bấm **Mua** để trả xu và mặc ngay. Có thể cởi hoặc mặc lại đồ đã mua miễn phí.
+- Hồ sơ lưu ví, món cầm tay, xô cá và tủ đồ trên máy chạy game trong `data/accounts.json`. Phòng và ván hiện tại dùng bộ nhớ. Mã hồ sơ được ghi nhớ theo địa chỉ web trong trình duyệt. Dùng **Mã hồ sơ** khi muốn chuyển máy hoặc khi địa chỉ ngrok đổi. Giữ mã riêng như mật khẩu. Khi chuyển server, cần mang theo tệp tài khoản riêng của mình.
+
+## Mời bạn ở ngoài mạng
+
+Dừng tiến trình game cũ nếu đang dùng cổng 3000. Trong Terminal macOS, từ thư mục `game` chạy:
+
+```sh
+bash scripts/play-online.sh
+```
+
+Lệnh chạy server, kiểm tra ba kết nối localhost, cài ngrok qua Homebrew nếu thiếu, mở tunnel và kiểm tra lại qua HTTPS/WSS. Nếu ngrok yêu cầu authtoken, lấy từ [trang authtoken](https://dashboard.ngrok.com/get-started/your-authtoken) và dán trực tiếp vào Terminal khi được nhắc. Lệnh in link công khai và giữ cả server lẫn tunnel cho đến khi bấm Ctrl+C.
+
+Muốn chạy game và tunnel riêng, làm theo [hướng dẫn cài ngrok trên macOS](https://ngrok.com/download/mac-os), giữ game đang chạy rồi mở Terminal thứ hai:
+
+```sh
+ngrok http http://127.0.0.1:3000
+```
+
+Mở URL HTTPS do ngrok hiển thị, tạo phòng ở URL đó rồi mới sao chép link mời. Khách mở link trên trình duyệt. Gói Free có thể hiển thị trang xác nhận trước khi cho vào game. HTTP và WebSocket dùng cùng host. Nếu phiên bản ngrok hoặc cấu hình riêng thay đổi Host khi chuyển tiếp, cấu hình tunnel giữ Host công khai để khớp Origin. Tắt ngrok khi kết thúc buổi chơi.
+
+Buổi thử đầu tiên nên dùng ba thiết bị, một thiết bị dùng 4G/5G. Chơi tối thiểu 30 phút, mở mục **Kết nối** dưới khu trò chuyện để đọc RTT p95, số lần ngắt và dữ liệu WebSocket theo tab. Thử tắt mạng 15 giây giữa ván rồi trở lại và kiểm tra đúng nhân vật, ghế, phiếu hoặc tay bài. Thời gian nối lại hiển thị trong mục này tính từ lúc game phát hiện mất kết nối và bao gồm thời gian ngắt mạng. Khi đối chiếu ngưỡng 5 giây, bấm giờ riêng từ lúc bật mạng trở lại. Mốc xem xét là p95 RTT dưới 200 ms và kết nối lại trong 5 giây kể từ lúc mạng hoạt động trở lại, trong giới hạn giữ ghế. Các số này cần đo trong buổi chơi thật.
+
+Chat giọng nói dùng kết nối WebRTC riêng giữa các trình duyệt. Mặc định game dùng STUN. Mạng hạn chế có thể cần TURN. Khi có hạ tầng TURN, đặt `VOICE_ICE_SERVERS` thành mảng JSON các cấu hình ICE trước khi chạy server. Dùng thông tin TURN hạn chế phạm vi và có hạn sử dụng vì trình duyệt người chơi nhận cấu hình này.
+
+## Luật bản chơi thử
+
+- **Lô tô** gọi ngẫu nhiên các số 1–90 với khoảng cách 4 giây. Mỗi người chọn 1–5 vé trước khi chủ bàn bắt đầu, giá 5 xu/vé. Mỗi bot góp 1 vé. Người Kinh thắng nhận toàn bộ quỹ vé. Nếu nhiều người cùng thắng, quỹ chia đều, xu lẻ chia theo thứ tự ghế. Mỗi vé có ba hàng, mỗi hàng năm số trên chín cột. Cột đầu là 1–9, các cột tiếp theo theo hàng chục, cột cuối là 80–90. Số tăng từ trên xuống trong mỗi cột. Các vé của cùng người dùng các số khác nhau. Bấm đánh dấu các ô đã gọi và chọn **Kinh!** khi đủ một hàng. Sau yêu cầu hợp lệ đầu tiên có 5 giây để nhận đồng thắng từ các hàng hoàn thành ở cùng lượt gọi số với hàng báo Kinh đầu tiên. Khi đánh dấu, nhân vật dùng bút ghi. Sau khi báo Kinh hợp lệ, nhân vật nhảy lên rồi chọi từng ghế còn lại, kể cả bot.
+- **Xì dách** ưu tiên người thật ngồi đầu tiên tại bàn làm nhà cái trong các ván sau đó. Khi người này rời bàn, ghế người thật tiếp theo làm cái. Có thể chạm bộ bài hoặc nút **Rút lá** khi tới lượt. Mỗi lượt thao tác có 20 giây. Hai lá đầu có hai Át là xì bàn, Át với 10/J/Q/K là xì dách. Át tính 1, 10 hoặc 11 để có tổng hợp lệ cao nhất. Dân rút trước, cái rút sau. Người đang rút giữ lượt, được lấy thêm tối đa ba lá và từ 16 điểm có thể dằn. Hết giờ, máy rút tới ít nhất 16 hoặc khi tay tự chốt. Xì bàn thắng xì dách, rồi đến ngũ linh, điểm thường và quắc. Trong nhóm ngũ linh, tổng thấp hơn thắng. Cái so riêng từng dân. Bằng nhau cái ăn theo quy ước của bàn này. Mỗi tụ thắng được 5 xu, bên thua mất 5 xu. Khi bên thắng có xì bàn hoặc ngũ linh, mức chuyển là 10 xu. Xì dách thường vẫn tính 5 xu.
+- **Bầu cua** do NPC gấu trúc làm cái. Chủ bàn mở lượt cược đầu. Mỗi lượt nhận cược trong 9 giây. Chọn mệnh giá 1, 2 hoặc 5 xu, rồi chạm một hoặc nhiều cửa bao nhiêu lần tùy số dư. Mỗi lượt đặt trừ đúng số xu đã chọn. Hết giờ khóa cược, nhà cái lắc rồi mở ba mặt. Cửa trúng được hoàn khoản đã đặt và thêm một lần khoản đặt cho mỗi mặt trùng. Sau thời gian hiện kết quả sẽ mở 9 giây mới. Rời bàn sau khi đặt vẫn nhận kết quả vào ví. Nếu máy chủ dừng giữa vòng, khoản đặt đang chờ được hoàn lại khi mở lại máy chủ.
+
+- **Tiến lên miền Nam** dùng một bộ 52 lá. Bàn 2–4 ghế chia 13 lá/người, 5 ghế chia 10 và 6 ghế chia 8. Thắng được cộng 5 xu nhân với số ghế đã chơi, kể cả bot và người thắng. Mỗi người thua mất 5 xu. Khi đồng tới trắng, giải chia đều và xu lẻ phân theo thứ tự ghế. Người thật ngồi đầu tiên đánh mở mỗi ván bằng một bộ hợp lệ. Bộ bài úp hiển thị số lá còn lại sau khi chia, phần bài đó để riêng. Có đánh lá lẻ, đôi, sám, sảnh, tứ quý và ba hoặc bốn đôi thông. Hỗ trợ chặt trong lượt. Bốn đôi thông có thể chặt ngoài lượt lên heo, tứ quý hoặc ba đôi thông theo luật bàn. Người bỏ lượt chờ vòng mới hoặc quay lại bằng chặt ngoài lượt. Hết giờ tự bỏ lượt hoặc mở bằng một lá nếu đang dẫn vòng. Ai hết bài trước thắng. Luật tới trắng của bàn gồm tứ quý 2, sảnh rồng từ 3 đến Át và sáu đôi.
+- Ở hai bàn bài, người làm cái phát bài bằng hoạt ảnh. Người chơi thấy bài của mình và những lá đã đánh công khai. Tiến lên có động tác đạp lá khi đánh. Xì dách hiển thị kết quả từng người so với nhà cái. Người hoặc bot thắng Xì dách và Tiến lên xoay, nhảy và có pháo bông cho tới khi vào ván mới.
+- Nếu người chơi rời bàn hoặc hết thời gian giữ ghế giữa ván bài, ván dừng để cả bàn có thể chơi lại. Lô tô vẫn tiếp tục khi còn ít nhất hai người.
+
+## Kiểm tra
+
+Chạy `npm test`. Kiểm tra tích hợp đi qua bộ xử lý HTTP/WebSocket thực bằng luồng kết nối trong bộ nhớ. Các bài kiểm tra kiểm chứng phòng 3 người, giới hạn phòng, di chuyển, chat, emoji, chia phiếu và bài riêng, kết nối lại giữa ván, chơi đến kết quả và chơi lại ở cả ba bàn. Bài kiểm tra rời phòng xác minh chỗ trống được trả ngay và phiên cũ hết hiệu lực.
+
+Chạy `npm run smoke -- https://<dia-chi-ngrok>` để kiểm tra lại HTTP và ba kết nối WebSocket qua endpoint thật. Báo cáo gồm p95 RTT, thời gian nối lại và KiB thông điệp trong lần kiểm tra. KiB này chưa bao gồm tầng giao thức và chỉ dùng để so sánh giữa hai lần chạy. Ba kết nối tự động xuất phát từ cùng máy chạy lệnh, vì vậy cần thử thêm điện thoại trên 4G/5G.
+
+bash scripts/play-online.sh

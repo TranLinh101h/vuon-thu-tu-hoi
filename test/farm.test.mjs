@@ -1,0 +1,142 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { accounts } from '../economy.mjs';
+import { bedState, crops, nextCare, sow, water, wetFor } from '../public/farm.mjs';
+import { beastAt, findAt, findSpots, herd } from '../public/wild.mjs';
+import { bedOf, bounds, canMove, fields, gates, move, regions, woods } from '../public/world.mjs';
+import { straighten, walkRoute } from '../public/route.mjs';
+import { market, slots, wardrobe } from '../public/market.mjs';
+import { explore, farmView, meetBeast, pickUp, sellGoods, tend } from '../farming.mjs';
+import { createGarden } from '../garden.mjs';
+
+const guest = (id, spawn, spot = bedOf(spawn, 0), coins = 30) => ({ id, spawn, name: id, x: spot.x, y: spot.y,
+  wallet: { coins, owned: [], outfit: {}, hand: null, bucket: [], escrow: 0, goods: {}, farm: Array(6).fill(null), manure: 0, found: [] } });
+const yard = (...players) => ({ players: new Map(players.map(player => [player.id, player])), taken: new Map(), garden: createGarden() });
+
+test('plants grow only while the soil is wet and stop for a worm', () => {
+  const bed = sow('tomato', 0, .5), { grow } = crops.tomato;
+  assert.equal(bedState(bed, 1e9).growth, 0);
+  assert.equal(nextCare(bed, 0, true), 'water');
+  water(bed, 0);
+  assert.equal(bedState(bed, 10000).growth, 10000);
+  assert.equal(bedState(bed, 1e9).growth, wetFor('tomato'));
+  water(bed, wetFor('tomato'));
+  const later = bedState(bed, 1e9);
+  assert.ok(later.worm && !later.ripe && later.growth === grow / 2);
+  assert.equal(nextCare(bed, 1e9, false), 'worm');
+});
+
+test('sowing, caring, harvesting and selling moves coins and goods exactly once', () => {
+  const owner = guest('a', 1), friend = guest('b', 2, bedOf(1, 0)), room = yard(owner, friend);
+  assert.ok(tend(room, friend, { mode: 'sow', field: 1, bed: 0, crop: 'corn' }, 0).problem);
+  assert.ok(tend(room, owner, { mode: 'sow', field: 1, bed: 0, crop: '__proto__' }, 0).problem);
+  assert.ok(tend(room, owner, { mode: 'sow', field: 1, bed: 5.5, crop: 'corn' }, 0).problem);
+  assert.equal(tend(room, owner, { mode: 'sow', field: 1, bed: 0, crop: 'corn' }, 0, () => .1).work.kind, 'sow');
+  assert.equal(owner.wallet.coins, 26);
+  assert.ok(tend(room, owner, { mode: 'sow', field: 1, bed: 0, crop: 'corn' }, 0).problem);
+  assert.ok(tend(room, owner, { mode: 'harvest', field: 1, bed: 0 }, 0).problem);
+  owner.wallet.manure = 1;
+  assert.equal(tend(room, owner, { mode: 'feed', field: 1, bed: 0 }, 0).work.kind, 'feed');
+  assert.ok(tend(room, owner, { mode: 'feed', field: 1, bed: 0 }, 0).problem);
+  let now = 0;
+  for (let i = 0; i < 9 && !bedState(owner.wallet.farm[0], now).ripe; i++) {
+    const { worm } = bedState(owner.wallet.farm[0], now);
+    if (worm) assert.equal(tend(room, friend, { mode: 'worm', field: 1, bed: 0 }, now).work.kind, 'worm');
+    assert.equal(tend(room, friend, { mode: 'water', field: 1, bed: 0 }, now).work.kind, 'water');
+    now += wetFor('corn');
+  }
+  assert.ok(tend(room, friend, { mode: 'harvest', field: 1, bed: 0 }, now).problem);
+  assert.ok(tend(room, owner, { mode: 'harvest', field: 1, bed: 0 }, now).notice);
+  assert.equal(owner.wallet.goods.corn, 2);
+  assert.ok(tend(room, owner, { mode: 'harvest', field: 1, bed: 0 }, now).problem);
+  assert.ok(sellGoods(owner).problem);
+  Object.assign(owner, { x: market.x, y: market.y });
+  sellGoods(owner);
+  assert.equal(owner.wallet.coins, 26 + 22);
+  assert.ok(sellGoods(owner).problem);
+  assert.equal(farmView(room).fields.length, 2);
+});
+
+test('farm work needs the player to stand next to the bed', () => {
+  const owner = guest('a', 0, { x: 450, y: 280 }), room = yard(owner);
+  assert.ok(tend(room, owner, { mode: 'sow', field: 0, bed: 0, crop: 'corn' }, 0).problem);
+  assert.ok(tend(room, owner, { mode: 'water', field: 4, bed: 0 }, 0).problem);
+});
+
+test('finds are taken once per cycle and piles turn into manure', () => {
+  const a = guest('a', 0, findSpots[3]), room = yard(a), { kind, cycle } = findAt(3, 5000);
+  assert.ok(pickUp(room, a, { spot: 3 }, 5000).notice);
+  assert.equal(a.wallet.goods[kind], 1);
+  assert.ok(pickUp(room, a, { spot: 3 }, 5001).problem);
+  assert.ok(findAt(3, 5000 + 150000).cycle > cycle);
+  assert.ok(pickUp(room, a, { spot: 3 }, 155000).notice);
+  room.garden.piles.set('p', { id: 'p', x: a.x, y: a.y, until: 9e9 });
+  pickUp(room, a, { pile: 'p' }, 1);
+  assert.equal(a.wallet.manure, 1);
+  assert.ok(pickUp(room, a, { pile: 'p' }, 1).problem);
+});
+
+test('meeting and feeding wild animals rewards once', () => {
+  const now = 1e12, a = guest('a', 0, beastAt(0, now));
+  meetBeast(a, { beast: herd[0].id }, now);
+  meetBeast(a, { beast: herd[0].id }, now);
+  assert.equal(a.wallet.coins, 34);
+  assert.ok(meetBeast(a, { beast: herd[0].id, food: true }, now).problem);
+  a.wallet.goods.carrot = 2;
+  assert.ok(meetBeast(a, { beast: herd[0].id, food: true }, now).notice);
+  assert.equal(a.wallet.goods.carrot, 1);
+  assert.ok(meetBeast(a, { beast: herd[0].id, food: true }, now + 1).problem);
+  Object.assign(a, { x: 450, y: 280 });
+  assert.ok(meetBeast(a, { beast: herd[0].id }, now).problem);
+  Object.assign(a, regions.pine);
+  assert.match(explore(a), /Rừng Thông/);
+  a.region = 'village';
+  assert.equal(explore(a), undefined);
+});
+
+test('wild animals walk smoothly and stay inside their clearing', () => {
+  for (let index = 0; index < herd.length; index++) {
+    const home = regions[herd[index].region];
+    let last = beastAt(index, 1e12);
+    for (let time = 100; time < 60000; time += 100) {
+      const next = beastAt(index, 1e12 + time);
+      assert.ok(Math.hypot(next.x - last.x, next.y - last.y) < 16, herd[index].id);
+      assert.ok(Math.hypot(next.x - home.x, next.y - home.y) <= home.r);
+      last = next;
+    }
+  }
+});
+
+test('every place, bed and find can be reached on foot from the village', () => {
+  const start = { x: 410, y: 363 };
+  const spots = [...Object.values(regions), ...findSpots, ...fields.flatMap((_, field) => [0, 5].map(bed => bedOf(field, bed)))];
+  for (const spot of spots) {
+    const route = walkRoute(start, spot, 48);
+    assert.ok(route, spot.x + ',' + spot.y);
+    straighten(start, route);
+  }
+  assert.ok(woods.length > 250);
+});
+
+test('the fence only opens at the gates and the land has an edge', () => {
+  assert.ok(canMove(gates.top, 28) && canMove(28, gates.left) && canMove(872, gates.right) && canMove(gates.bottom, 532));
+  assert.ok(!canMove(300, 28) && !canMove(28, 100) && !canMove(872, 100) && !canMove(300, 532));
+  assert.equal(move({ x: bounds.left + 15, y: 0 }, -1, 0, 1).x, bounds.left + 15);
+});
+
+test('every wardrobe item has a slot, a price and a picture', () => {
+  for (const [id, item] of Object.entries(wardrobe)) assert.ok(slots[item.slot] && item.price > 0 && item.icon && item.label, id);
+});
+
+test('older profiles keep their belongings and gain the farm fields', async () => {
+  const file = join(await mkdtemp(join(tmpdir(), 'vuon-')), 'accounts.json');
+  await writeFile(file, JSON.stringify({ old: { coins: 9, owned: ['beret'], outfit: { hat: 'beret' }, hand: null, bucket: [], escrow: 0 } }));
+  const bank = accounts(file), { wallet } = bank.get('old');
+  assert.deepEqual([wallet.coins, wallet.outfit.hat, wallet.farm.length, wallet.manure, wallet.goods, wallet.found], [9, 'beret', 6, 0, {}, []]);
+  wallet.goods.corn = 2;
+  bank.save();
+  assert.equal(JSON.parse(await readFile(file, 'utf8')).old.goods.corn, 2);
+});
