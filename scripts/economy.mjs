@@ -8,7 +8,9 @@ import { createFun, funEvent, updateFun } from '../fun.mjs';
 import { pickCatch, pickSeaCatch } from '../fishing.mjs';
 import { createGarden } from '../garden.mjs';
 import { createHunt, huntEvent, updateHunt } from '../hunting.mjs';
+import { below, chestCoins, flipperPace } from '../public/deep.mjs';
 import { crops, goods } from '../public/farm.mjs';
+import { arrival, gate, rides, slopes } from '../public/peak.mjs';
 import { arrowPrice, arrowReach, beastNow, reload, toughness } from '../public/hunt.mjs';
 import { market } from '../public/market.mjs';
 import { arrowsPerRound, bottles, drift, ringsPerGame, tickets } from '../public/park.mjs';
@@ -34,25 +36,36 @@ function planting(crop, manure) {
 }
 const fishing = pick => () => { let time = 0, earned = 0; while (time < tenMinutes) { time += 3400 + 2500; earned += pick().price; if (time % 60000 < 5900) time += 4000; } return earned; };
 
-/** Picks up everything along the way through some regions. */
-function gathering(places) {
+/** Picks up everything along the way through some regions. ways[region]: { from, lasts } when it takes more than a walk to get there; every: extra xu and time for one round. */
+function gathering(places, { ways = {}, pace = 1, every = { coins: 0, lasts: 0 } } = {}) {
   let time = start, at = { ...market }, earned = 0;
   const taken = new Map();
-  while (time < start + tenMinutes - 40000) for (const place of places) {
-    const spots = findSpots.map((spot, index) => ({ ...spot, index })).filter(({ region }) => region === place);
-    for (let left = spots; left.length;) {
-      left.sort((a, b) => gap(a, at) - gap(b, at));
-      const spot = left.shift();
-      const { cycle, kind } = findAt(spot.index, time);
-      if (taken.get(spot.index) === cycle) continue;
-      time += walkTime(at, spot) + 500; at = spot;
-      taken.set(spot.index, cycle);
-      if (time < start + tenMinutes - 40000) earned += goods[kind].sell;
+  while (time < start + tenMinutes - 40000) {
+    for (const place of places) {
+      if (ways[place]) { time += ways[place].lasts; at = ways[place].from; }
+      const spots = findSpots.map((spot, index) => ({ ...spot, index })).filter(({ region }) => region === place);
+      for (let left = spots; left.length;) {
+        left.sort((a, b) => gap(a, at) - gap(b, at));
+        const spot = left.shift();
+        const { cycle, kind } = findAt(spot.index, time);
+        if (taken.get(spot.index) === cycle) continue;
+        time += walkTime(at, spot, pace) + 500; at = spot;
+        taken.set(spot.index, cycle);
+        if (time < start + tenMinutes - 40000) earned += goods[kind].sell;
+      }
+      time += 1000;
     }
-    time += 1000;
+    time += every.lasts;
+    if (time < start + tenMinutes) earned += every.coins;
   }
   return earned;
 }
+
+const dock = { x: 712, y: 1990 }, foot = slope => ({ x: (slope.wall[0] + slope.wall[1]) / 2, y: slope.to - 30 });
+/** Down from the pier with tank and flippers. Rests at the air vents are part of the pace. */
+const diving = () => gathering(['reef', 'kelp', 'wreck'], { ways: { reef: { from: below(dock), lasts: walkTime(market, dock) } }, pace: flipperPace * .85, every: { coins: 0, lasts: walkTime(dock, market) } }) + chestCoins;
+/** Up the walls with shoes, a flag on the summit, back by glider. */
+const climbing = () => gathering(['camp', 'spring', 'cave'], { ways: { camp: { from: arrival, lasts: walkTime(market, gate) }, spring: { from: foot(slopes[0]), lasts: 9000 }, cave: { from: foot(slopes[1]), lasts: 11000 } }, every: { coins: 6, lasts: 13000 + 6000 + rides.glide.lasts } });
 
 /** Hunts through some regions with a hand that is off by a few degrees. */
 function hunting(places, { skill = .06, pace = 1 } = {}) {
@@ -123,9 +136,11 @@ function bumping(skill) {
 }
 
 export const activities = {
+  ...Object.fromEntries(Object.entries(crops).filter(([, { place }]) => !place).map(([id, { label }]) => ['Trồng ' + label.toLowerCase(), () => planting(id)])),
   'Trồng cà rốt': () => planting('carrot'), 'Trồng dưa hấu': () => planting('melon'), 'Trồng dưa hấu, bón phân mua': () => planting('melon', true),
   'Câu cá hồ': () => average(40, fishing(pickCatch)), 'Câu cá biển': () => average(40, fishing(pickSeaCatch)),
   'Nhặt đồ rừng (thông, trúc)': () => gathering(['pine', 'bamboo']), 'Nhặt vỏ sò, sao biển': () => gathering(['beach']),
+  'Lặn biển, đủ đồ lặn': diving, 'Leo núi, có giày bám đá': climbing,
   'Săn Đồng Voi': () => average(16, () => hunting(['savanna'])), 'Săn Rừng Thông': () => average(16, () => hunting(['pine'])), 'Săn Rừng Thông và Rừng Trúc': () => average(16, () => hunting(['pine', 'bamboo'])),
   'Săn ba khu, đi xe đạp, bắn giỏi': () => average(16, () => hunting(['savanna', 'bamboo', 'pine'], { skill: .025, pace: paces.bike })),
   'Bắn cung, mới chơi': () => average(20, () => archery(.24)), 'Bắn cung, quen tay': () => average(20, () => archery(.13)), 'Bắn cung, rất giỏi': () => average(20, () => archery(.07)),

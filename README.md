@@ -27,7 +27,7 @@ Người chơi chỉ cần `npm ci` và `npm start`, vì hai tệp 3D đã dựn
 
 - **Khu đất** rộng khoảng 27 lần vườn cũ. Bốn cổng rào dẫn ra Rừng Thông (bắc), Rừng Trúc và Đồng Voi (đông), Nông trại (nam), Rừng Phong, Hồ lớn và Rừng Nấm (tây). Hồ lớn cũng câu cá được.
 - **Bản đồ nhỏ** ở góc phải cho biết hướng đi, bạn bè và các nơi gần đó. Chạm vào (hoặc nhấn M) để mở bản đồ lớn, chạm một nơi để tự đi tới.
-- **Nông trại:** mỗi người có 6 luống riêng. Gieo hạt, tưới khi thấy 💧, bắt sâu khi thấy 🐛, bón phân (nhặt 💩 hoặc mua 2 xu) để được gấp đôi quả, thu hoạch rồi mang 🧺 đến quầy bán. Cây chỉ lớn khi đất còn ướt. Bạn bè có thể tưới và bắt sâu giúp nhau, chỉ chủ luống được gieo và thu hoạch. Luống được lưu trong hồ sơ.
+- **Nông trại:** mỗi người có 6 luống riêng, mua thêm được 3 luống, vòi tưới tự động và bù nhìn. Có 16 loại cây, gồm hai loại leo giàn hái được ba lần và hai loại cây ăn quả hái mãi. Thỉnh thoảng cây ra quả khổng lồ, bán được gấp ba. Bảng **Đơn hàng** có ba đơn mỗi ngày, trả hơn giá quầy. Gieo hạt, tưới khi thấy 💧, bắt sâu khi thấy 🐛, bón phân (nhặt 💩 hoặc mua 2 xu) để được gấp đôi quả, thu hoạch rồi mang 🧺 đến quầy bán. Cây chỉ lớn khi đất còn ướt. Bạn bè có thể tưới và bắt sâu giúp nhau, chỉ chủ luống được gieo và thu hoạch. Luống được lưu trong hồ sơ.
 - **Rừng:** 9 loài thú hoang (21 con). Vuốt ve để ghi vào Sổ khám phá, cho ăn món chúng thích để nhận quà. Nhặt quả thông, măng, nấm, lá phong, lông vũ và pha lê để bán. Lần đầu tới một vùng được 3 xu, làm quen một loài được 4 xu.
 - **Khu vui chơi** nằm phía đông, sau Rừng Trúc và Đồng Voi. **Bãi biển** nằm phía nam, dưới Nông trại, có cầu gỗ và một đảo nhỏ. Xuống nước thì nhân vật bơi, chậm hơn đi bộ.
 - **Xe đạp:** mua ở quầy hàng trong vườn nhà (mở Cửa hàng → 🚲 Xe đạp), dùng mãi và nhanh gấp 1,8 lần đi bộ. Bấm **Lên xe** hoặc phím B. Muốn chở bạn, chạy lại gần, bấm vào bạn rồi chọn **Mời lên xe**. Bạn đó bấm đồng ý mới lên và xuống lúc nào cũng được. Xe tự cất khi xuống nước hoặc ngồi vào bàn.
@@ -69,9 +69,34 @@ Số mũi tên và thời gian thú quay lại nằm trong `public/hunt.mjs`, gi
 
 Sân bóng, bến thuyền và lâu đài nằm trong `public/beach.mjs`, luật chơi nằm trong `beachside.mjs`.
 
+### Lặn biển
+
+- Bơi hoặc chèo thuyền ra biển rồi bấm **Lặn xuống**. Dưới đó có Rạn san hô, Rừng tảo bẹ và Xác tàu đắm. Kéo cần để bơi, bấm **Nổi lên** để về mặt nước.
+- Thanh dưỡng khí trên màn hình giảm dần: 30 giây khi lặn không, 120 giây khi đeo bình. Bơi vào cột bong bóng để lấy lại hơi. Hết hơi thì nổi lên, không mất đồ.
+- Nhặt san hô, ngọc trai, đồng tiền cổ. Tránh sứa. Rương ở Xác tàu đắm cần hai người kéo, 12 xu một người, 10 phút một lần.
+- Vuốt ve rùa biển, cá heo và các con khác để ghi vào Sổ khám phá. Cá voi xanh ghé qua theo giờ.
+
+Vị trí, dưỡng khí và sinh vật nằm trong `public/deep.mjs`, luật nằm trong `sea.mjs`.
+
+### Leo núi
+
+- **Cổng núi** ở phía bắc, sau Rừng Thông. Trại chân núi bán giày bám đá (20 xu) và dây leo (30 xu), mua một lần dùng mãi.
+- Mỗi tầng có hai đường: đường mòn dài, dễ đi, và vách đá ngắn hơn nhiều. Trên vách, thanh sức bám giảm khi bám đá trơn, gần như không giảm khi bám mấu màu, hồi lại trên gờ đá. Hết sức thì trượt xuống gờ gần nhất.
+- Ai có dây leo thì đứng ở mép vách bấm **Thả dây xuống**. Bạn bè bám dây leo nhanh và không trượt trong 90 giây.
+- Dọc đường có suối nước nóng (3 phút sau đó leo đỡ mỏi), hang pha lê, dê núi và báo tuyết. Trên đỉnh có cột cờ (lần đầu 20 xu và một chiếc mũ), bảng leo nhanh nhất phòng và ống nhòm nhìn cả khu đất.
+- Xuống núi bằng xe trượt tuyết về trại hoặc dù lượn về làng.
+
+Bản đồ vách, mấu bám và đường trượt nằm trong `public/peak.mjs`, luật nằm trong `mountain.mjs`. Bản 2D dự phòng không có lặn biển và leo núi.
+
+### Giới hạn để game không lag
+
+`npm run measure` dựng từng khu với sáu nhân vật mặc đủ đồ rồi in số lượt vẽ và số tam giác. `test/smooth.test.mjs` báo lỗi nếu có khu vượt 170 lượt vẽ hoặc 360 nghìn tam giác, hoặc nếu lần tải đầu quá nặng. Các giới hạn nằm trong `scripts/areas.mjs`.
+
+Muốn đo trên máy thật: ⚙ → Trong vườn → Độ mượt, chơi một lúc rồi bấm **Chép số đo**.
+
 ### Cân bằng xu
 
-`npm run economy` cho một người chơi giả lập chơi từng hoạt động bằng luật thật của máy chủ và in ra số xu mỗi 10 phút. `test/balance.test.mjs` giữ cho săn thú và khu vui chơi không kiếm nhanh hơn trồng cây. Đổi giá xong thì chạy lại lệnh này.
+`npm run economy` cho một người chơi giả lập chơi từng hoạt động bằng luật thật của máy chủ và in ra số xu mỗi 10 phút. `test/balance.test.mjs` giữ cho săn thú, khu vui chơi, lặn biển và leo núi không kiếm nhanh hơn trồng cây có bón phân. Đổi giá xong thì chạy lại lệnh này.
 
 ## Chạy trên Mac
 
@@ -99,7 +124,7 @@ Nếu tải gói ZIP, giải nén và chạy hai lệnh npm bên trong thư mụ
 - Nút **Đi ỉa** ở góc phải tạo hoạt ảnh tại chỗ. Đống phân xuất hiện sau hoạt ảnh và tồn tại 15 giây.
 - Hồ sơ mới nhận **15 xu Meo Meo**. Lô tô thu theo số vé thực mua. Xì dách và Tiến lên chỉ cộng/trừ vào kết quả cuối ván. Khi chơi bài, ví giữ đủ số xu có thể thua: Tiến lên 5 xu, Xì dách 10 xu mỗi dân và nhà cái 10 xu cho mỗi tụ đối diện. Bầu cua trừ đúng tiền đặt ở từng cửa. Ván bị hủy hoàn tiền vé và giải phóng xu đang giữ.
 - Bảng giá thu mua theo xu mỗi con gồm cá rô 3, cá trê 4, cá chép 5, cá diếc 5, cá lóc 7, cá sặc 8, cá bống 10 và cá koi 15. Cá biển gồm cá nục 3, cá thu 5, mực 7 và cá ngựa 13. Cha hoặc mẹ có thể đến quầy, chọn một bé để gửi và nhận **5 xu**. Bé rời đàn sau khi giao.
-- Mở **Phòng thay đồ**, chọn mũ/nón, đồ đeo mặt, áo, quần hoặc đồ đeo lưng (47 món, trong đó 6 thú bông chỉ thắng được ở Ném vòng). Chạm món đồ để xem thử. Bấm **Mua** để trả xu và mặc ngay. Có thể cởi hoặc mặc lại đồ đã mua miễn phí.
+- Mở **Phòng thay đồ**, chọn mũ/nón, đồ đeo mặt, áo, quần, giày, đồ đeo lưng hoặc bạn nhỏ đi theo (94 món, một số chỉ nhận được khi chơi). Đổi được màu, mặc cả bộ và lưu 3 kiểu phối riêng. Chạm món đồ để xem thử. Bấm **Mua** để trả xu và mặc ngay. Có thể cởi hoặc mặc lại đồ đã mua miễn phí.
 - Hồ sơ lưu ví, món cầm tay, xô cá và tủ đồ trên máy chạy game trong `data/accounts.json`. Phòng và ván hiện tại dùng bộ nhớ. Mã hồ sơ được ghi nhớ theo địa chỉ web trong trình duyệt. Dùng **Mã hồ sơ** khi muốn chuyển máy hoặc khi địa chỉ ngrok đổi. Giữ mã riêng như mật khẩu. Khi chuyển server, cần mang theo tệp tài khoản riêng của mình.
 
 ## Mời bạn ở ngoài mạng

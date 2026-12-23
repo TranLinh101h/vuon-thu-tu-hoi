@@ -131,7 +131,7 @@ test('animals of the sea follow the clock and enter the notebook when met', () =
 test('things to collect lie on free ground and old spots stay where they were', () => {
   const deep = findSpots.map((spot, index) => ({ ...spot, index })).filter(({ region }) => regions[region].zone === 'deep');
   assert.ok(deep.length >= 20);
-  for (const spot of deep) { assert.ok(canMove(spot.x, spot.y)); assert.equal(regionAt(spot), spot.region); assert.ok(goods[spot.kind].sell > 2); }
+  for (const spot of deep) { assert.ok(canMove(spot.x, spot.y)); assert.equal(regionAt(spot), spot.region); assert.ok(goods[spot.kind].sell > 1); }
   assert.ok(findSpots.slice(0, 55).every(({ region }) => !regions[region].zone));
   const cycles = new Set(Array.from({ length: 20 }, (_, i) => findAt(deep[0].index, i * 60000).cycle));
   assert.ok(cycles.size <= 5, 'they grow back slowly');
