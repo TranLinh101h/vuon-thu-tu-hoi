@@ -1,0 +1,37 @@
+import { crops, sow } from '../public/farm.mjs';
+import { animals } from '../public/world.mjs';
+import { openStage, quietFrame } from './stage.mjs';
+
+/** The most one picture may cost. A change that needs more has to save it somewhere else first. */
+export const limits = { calls: 170, triangles: 360000 };
+
+/** Six friends standing together, the most a room can hold. */
+const friends = (x, y, more = {}) => animals.map((animal, i) => ({ id: i ? 'p' + i : 'me', animal, name: animal, x: x + i % 3 * 60 - 60, y: y + (i > 2 ? 50 : 0), vx: 0, vy: 0, speed: 0, online: true, outfit: { hat: 'crown', back: 'butterfly' }, ...more }));
+const ripe = (crop, now) => ({ ...sow(crop, now - 1e9), growth: 1e9 });
+const inBeds = Object.keys(crops).filter(id => crops[id].place !== 'tree');
+/** Every field sown with something else in every bed. */
+const harvest = time => ({ taken: {}, fields: animals.map((_, field) => ({ id: field ? 'p' + field : 'me', field, beds: [...Array.from({ length: 9 }, (_, bed) => ripe(inBeds[(field * 9 + bed) % inBeds.length], time)), ripe('orange', time), ripe('mango', time)], open: 9, sprinklers: [0, 1, 2, 3], scarecrow: true })) });
+
+/** name: what the players and the rest of the frame look like. */
+export const areas = {
+  'Vườn nhà': () => ({ players: friends(450, 280) }),
+  'Nông trại': () => ({ players: friends(480, 850) }),
+  'Nông trại đầy cây': ({ time }) => ({ players: friends(480, 850), farm: harvest(time) }),
+  'Vườn cây đầy quả': ({ time }) => ({ players: friends(980, 860), farm: harvest(time) }),
+  'Rừng Thông': () => ({ players: friends(520, -470) }),
+  'Đồng Voi': () => ({ players: friends(1520, 960) }),
+  'Khu vui chơi': () => ({ players: friends(2250, 290) }),
+  'Bãi biển': () => ({ players: friends(640, 1560) }),
+  'Đảo dừa': () => ({ players: friends(1240, 2110) }),
+};
+
+/** Opens the 3D view and returns a function that draws one area and tells what it cost. */
+export async function measure() {
+  const view = await openStage();
+  let now = 10000;
+  return name => {
+    // The first pictures after a jump still load the surroundings.
+    for (let i = 0; i < 14; i++) { const frame = quietFrame(now += 33); view.render(Object.assign(frame, areas[name](frame))); }
+    return view.stats;
+  };
+}

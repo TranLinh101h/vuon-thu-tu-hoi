@@ -7,7 +7,7 @@ import { fromX, fromZ, toX, toZ, unit } from './layout.mjs';
 
 const margin = 1000;
 const area = { left: bounds.left - margin, top: bounds.top - margin, width: bounds.right - bounds.left + margin * 2, height: bounds.bottom - bounds.top + margin * 2 };
-const farmYard = (x, y) => fields.some(field => Math.abs(x - field.x) < 122 && Math.abs(y - field.y) < 92) || Math.abs(x - barn.x) < 100 && Math.abs(y - barn.y) < 84;
+const farmYard = (x, y) => fields.some(field => Math.abs(x - field.x) < 122 && Math.abs(y - field.y - 31) < 123) || Math.abs(x - barn.x) < 100 && Math.abs(y - barn.y) < 84;
 const inLake = (x, y, grow = 1.16) => Math.hypot((x - lake.x) / lake.rx, (y - lake.y) / lake.ry) < grow;
 const inVillage = (x, y) => x > -14 && x < width + 14 && y > -14 && y < height + 14;
 

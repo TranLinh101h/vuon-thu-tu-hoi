@@ -8,6 +8,7 @@
     "test": "node --test",
     "smoke": "node scripts/smoke.mjs",
     "economy": "node scripts/economy.mjs",
+    "measure": "node scripts/measure.mjs",
     "models": "node art3d/build-models.mjs",
     "build": "esbuild src3d/index.mjs --bundle --minify --format=esm --target=es2022 --outfile=public/game3d.js"
   },

@@ -105,9 +105,11 @@ export function trailDistance(x, y, limit = Infinity) {
   return best;
 }
 
-/** Six fields, one for every place in a room, with six beds each. */
+/** Six fields, one for every place in a room. Beds 0 to 8 lie in three rows, 9 and 10 are the owner's two trees in the orchard. */
 export const fields = [[170, 730], [420, 730], [800, 730], [170, 950], [420, 950], [800, 950]].map(([x, y]) => ({ x, y }));
-export const bedOf = (field, index) => ({ x: fields[field].x + (index % 3 - 1) * 62, y: fields[field].y + (index < 3 ? -31 : 31) });
+export const orchard = { x: 1004, y: 880, left: 920, right: 1088, top: 655, bottom: 1105 };
+export const bedOf = (field, index) => index < 9 ? { x: fields[field].x + (index % 3 - 1) * 62, y: fields[field].y - 31 + Math.floor(index / 3) * 62 } :
+  { x: orchard.x + (index - 9.5) * 100, y: orchard.y + (field - 2.5) * 76 };
 export const barn = { x: 860, y: 1230 };
 
 /** The sea starts south of this line. The painted land uses the same two waves. */
@@ -197,6 +199,7 @@ export const woods = (() => {
     if (x > -70 && x < width + 70 && y > -70 && y < height + 70) continue;
     if (kind === 'farm' && (y < 1150 || chance > .4) || chance > (kind === 'savanna' ? .42 : .8)) continue;
     if (trailDistance(x, y) < 52 || waterDistance(lake, { x, y }) < 1.3 || Math.abs(x - barn.x) < 190 && y > barn.y - 110 || inHut(x, y, 50)) continue;
+    if (x > orchard.left - 20 && x < orchard.right + 20 && y > orchard.top - 20 && y < orchard.bottom + 20) continue;
     if (Object.values(regions).some(region => region.r && Math.hypot(x - region.x, y - region.y) < region.r + 20)) continue;
     list.push({ x, y, size, turn, kind: tree ?? 'leafy' });
   }

@@ -202,8 +202,11 @@ body { background:#f1ecda; }
 #map-panel .muted { margin:4px 0 8px; font-size:.82rem; }
 #map-canvas { display:block; width:100%; max-width:calc((100dvh - 236px) * 1.409); margin:0 auto; border-radius:16px; border:4px solid #d8b67c; cursor:pointer; }
 #map-places { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; justify-content:center; }
-#seed-panel { width:min(640px,95vw); }
-#seed-list { display:grid; grid-template-columns:repeat(auto-fill,minmax(128px,1fr)); gap:9px; margin:12px 0; }
+#seed-panel { width:min(680px,95vw); max-height:94dvh; overflow:auto; }
+.seed-kind { display:block; margin-top:10px; }
+.farm-tools,#farm-tools { display:flex; flex-wrap:wrap; gap:8px; }
+.order { display:grid; grid-template-columns:auto 1fr auto; gap:4px 10px; align-items:center; padding:7px 10px; margin:6px 0; border-radius:14px; background:#f6e8c4; font-size:.88rem; }
+.seed-row { display:grid; grid-template-columns:repeat(auto-fill,minmax(128px,1fr)); gap:9px; margin:6px 0 10px; }
 .seed { display:grid; justify-items:center; gap:2px; padding:9px 6px; border:2px solid #dcc08d; border-radius:16px; background:linear-gradient(#fffdf4,#f8ebcc); color:#54412f; cursor:pointer; }
 .seed i { font-style:normal; font-size:34px; line-height:1.15; } .seed small { font-size:11.5px; color:#75624a; }
 .seed:hover:not(:disabled) { border-color:#7db15c; transform:translateY(-2px); } .seed:disabled { opacity:.45; cursor:default; }
@@ -262,3 +265,4 @@ body { background:#f1ecda; }
 .sight::before,.sight::after { content:''; position:absolute; background:#ff3d5a; box-shadow:0 0 0 1px #ffffffb0; }
 .sight::before { left:50%; top:16px; bottom:16px; width:2px; margin-left:-1px; } .sight::after { top:50%; left:16px; right:16px; height:2px; margin-top:-1px; }
 @media (orientation:landscape) and (max-height:550px) { .fun-panel { top:44px; padding:4px 12px 5px; border-width:2px; max-width:46vw; } .fun-panel span { font-size:.74rem; } .fun-tools .button { min-height:32px; padding:2px 10px; font-size:.78rem; } }
+#smoothness { flex:1 0 100%; } #smoothness p { margin:4px 0; }

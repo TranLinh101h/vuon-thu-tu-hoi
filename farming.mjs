@@ -1,5 +1,5 @@
 import { randomInt } from 'node:crypto';
-import { bedsPerField, bedState, crops, finds, goods, goodsCount, goodsValue, reach, removeWorm, sow, water } from './public/farm.mjs';
+import { afterHarvest, bedPrices, bedState, crops, finds, fits, giantChance, goods, goodsCount, goodsValue, isTreeSpot, mostBeds, openBed, reach, removeWorm, sow, spotsPerField, tools, water, wormChance } from './public/farm.mjs';
 import { nearMarket, spendable } from './public/market.mjs';
 import { befriend } from './hunting.mjs';
 import { beastNow } from './public/hunt.mjs';
@@ -12,7 +12,7 @@ const regionGift = 3, beastGift = 4, giftWait = 45000;
 const put = (wallet, id, count) => { wallet.goods[id] = (wallet.goods[id] ?? 0) + count; };
 
 export const farmView = room => ({
-  fields: [...room.players.values()].map(({ id, spawn, wallet }) => ({ id, field: spawn, beds: wallet.farm })),
+  fields: [...room.players.values()].map(({ id, spawn, wallet }) => ({ id, field: spawn, beds: wallet.farm, open: wallet.beds, sprinklers: wallet.sprinklers, scarecrow: wallet.scarecrow || undefined })),
   taken: Object.fromEntries(room.taken),
 });
 
@@ -25,23 +25,54 @@ export function tend(room, player, { mode, field, bed, crop }, now, chance = () 
     return { notice: 'Đã mua một túi phân bón.' };
   }
   const owner = [...room.players.values()].find(guest => guest.spawn === field);
-  if (!owner || !Number.isInteger(bed) || bed < 0 || bed >= bedsPerField) return { problem: 'Luống này chưa có chủ.' };
+  if (!owner || !Number.isInteger(bed) || bed < 0 || bed >= spotsPerField) return { problem: 'Luống này chưa có chủ.' };
   const spot = bedOf(field, bed);
   if (gap(player, spot) > reach + 12) return { problem: 'Lại gần luống đất nhé.' };
   const own = owner === player, { wallet } = player, plant = owner.wallet.farm[bed], state = bedState(plant, now);
+  const worms = () => chance() < wormChance(wallet.farm, bed, wallet.scarecrow) ? .3 + chance() * .4 : 0;
   const done = (kind, notice) => ({ notice, work: { kind, x: spot.x, y: spot.y, crop: plant?.crop ?? crop }, owner });
+  if (mode === 'open') {
+    const next = wallet.beds ?? 6;
+    if (!own || bed !== next || next >= mostBeds) return { problem: 'Chưa mở được luống này.' };
+    if (spendable(wallet) < bedPrices[next]) return { problem: 'Cần ' + bedPrices[next] + ' xu để mở luống này.' };
+    wallet.coins -= bedPrices[next];
+    wallet.beds = next + 1;
+    return done('clear', 'Bạn có ' + wallet.beds + ' luống đất rồi.');
+  }
+  if (!openBed(owner.wallet.beds, bed)) return { problem: 'Luống này chưa được mở.' };
+  if (mode === 'sprinkler') {
+    if (!own || isTreeSpot(bed)) return { problem: 'Vòi tưới chỉ đặt ở luống của bạn.' };
+    if (wallet.sprinklers.includes(bed)) return { problem: 'Luống này có vòi tưới rồi.' };
+    if (spendable(wallet) < tools.sprinkler.price) return { problem: 'Cần ' + tools.sprinkler.price + ' xu để mua vòi tưới.' };
+    wallet.coins -= tools.sprinkler.price;
+    wallet.sprinklers.push(bed);
+    if (plant) { water(plant, now); plant.auto = true; }
+    return done('water', '⛲ Luống này từ nay luôn đủ nước.');
+  }
+  if (mode === 'scarecrow') {
+    if (!own) return { problem: 'Đây là vườn của ' + owner.name + '.' };
+    if (wallet.scarecrow) return { problem: 'Vườn bạn có bù nhìn rồi.' };
+    if (spendable(wallet) < tools.scarecrow.price) return { problem: 'Cần ' + tools.scarecrow.price + ' xu để mua bù nhìn.' };
+    wallet.coins -= tools.scarecrow.price;
+    wallet.scarecrow = true;
+    return done('clear', 'Bù nhìn đã đứng gác, sâu sẽ ít ghé hơn.');
+  }
   if (mode === 'sow') {
     if (!own) return { problem: 'Đây là luống của ' + owner.name + '.' };
     if (plant) return { problem: 'Luống này đang có cây.' };
     if (typeof crop !== 'string' || !Object.hasOwn(crops, crop)) return { problem: 'Hạt giống không hợp lệ.' };
+    if (!fits(crop, bed)) return { problem: isTreeSpot(bed) ? 'Chỗ này để trồng cây ăn quả.' : 'Cây ăn quả trồng ở vườn cây phía đông nông trại.' };
     if (spendable(wallet) < crops[crop].seed) return { problem: 'Bạn chưa đủ xu mua hạt ' + crops[crop].label.toLowerCase() + '.' };
     wallet.coins -= crops[crop].seed;
-    wallet.farm[bed] = sow(crop, now, chance() < .45 ? .3 + chance() * .4 : 0);
+    // Older profiles have a shorter list, the gap must stay a list of empty beds.
+    while (wallet.farm.length < bed) wallet.farm.push(null);
+    wallet.farm[bed] = sow(crop, now, worms(), wallet.sprinklers?.includes(bed));
     return done('sow');
   }
   if (!plant) return { problem: 'Luống này đang trống.' };
   if (mode === 'water') {
     if (state.ripe) return { problem: 'Cây chín rồi, thu hoạch thôi.' };
+    if (!state.dry && (plant.auto || isTreeSpot(bed))) return { problem: 'Cây này không cần tưới.' };
     water(plant, now);
     return done('water');
   }
@@ -57,13 +88,16 @@ export function tend(room, player, { mode, field, bed, crop }, now, chance = () 
     if (!wallet.manure) return { problem: 'Bạn chưa có phân bón. Nhặt 💩 trong vườn hoặc mua ở nông trại.' };
     wallet.manure--;
     plant.fed = true;
+    if (!isTreeSpot(bed) && chance() < giantChance) plant.big = true;
     return done('feed', 'Bón phân xong, cây sẽ cho gấp đôi quả.');
   }
   if (mode === 'harvest') {
     if (!state.ripe) return { problem: 'Cây chưa chín.' };
-    const count = plant.fed ? 2 : 1, result = done('harvest', 'Thu được ' + count + ' ' + crops[plant.crop].icon + ' ' + crops[plant.crop].label);
+    const { gives = 1, icon, label } = crops[plant.crop], count = gives * (plant.fed ? 2 : 1) - (plant.big ? 1 : 0), rest = afterHarvest(plant, now, worms());
+    const result = done('harvest', (plant.big ? '🌟 Một ' + icon + ' khổng lồ! ' : '') + 'Thu được ' + count + ' ' + icon + ' ' + label + (rest?.times && crops[plant.crop].harvests ? ' · còn ' + (crops[plant.crop].harvests - rest.times) + ' lứa' : ''));
     put(wallet, plant.crop, count);
-    wallet.farm[bed] = null;
+    if (plant.big) put(wallet, 'giant-' + plant.crop, 1);
+    wallet.farm[bed] = rest;
     return result;
   }
   if (mode === 'clear') {

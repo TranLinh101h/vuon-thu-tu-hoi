@@ -36,7 +36,7 @@ export function landPicture() {
   }
   for (const { yard: box } of Object.values(attractions)) if (box) { ctx.fillStyle = '#f7c6d4'; ctx.strokeStyle = '#d9637c'; ctx.lineWidth = 8; ctx.beginPath(); ctx.roundRect(box[0], box[1], box[2] - box[0], box[3] - box[1], 24); ctx.fill(); ctx.stroke(); }
   for (const water of [pond, lake]) { ctx.beginPath(); ctx.ellipse(water.x, water.y, water.rx, water.ry, 0, 0, 7); ctx.fillStyle = '#5cbdd3'; ctx.fill(); ctx.strokeStyle = '#efdca9'; ctx.lineWidth = 12; ctx.stroke(); }
-  for (const { x, y } of fields) { ctx.fillStyle = '#b98350'; ctx.fillRect(x - 110, y - 78, 220, 156); ctx.fillStyle = '#8a5f41'; for (let i = 0; i < 6; i++) ctx.fillRect(x - 90 + i % 3 * 62, y - 56 + Math.floor(i / 3) * 62, 54, 46); }
+  for (const { x, y } of fields) { ctx.fillStyle = '#b98350'; ctx.fillRect(x - 110, y - 78, 220, 218); ctx.fillStyle = '#8a5f41'; for (let i = 0; i < 9; i++) ctx.fillRect(x - 90 + i % 3 * 62, y - 56 + Math.floor(i / 3) * 62, 54, 46); }
   const dot = (x, y, color, r) => { ctx.fillStyle = '#2f553a55'; ctx.beginPath(); ctx.arc(x + 5, y + 7, r, 0, 7); ctx.fill(); ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.fillStyle = '#ffffff38'; ctx.beginPath(); ctx.arc(x - r * .25, y - r * .3, r * .5, 0, 7); ctx.fill(); };
   for (const { x, y, kind, size } of woods) dot(x, y, treeColors[kind], 27 * size);
   trees.forEach(([x, y], i) => dot(x, y, i % 3 === 1 ? '#7bbd55' : '#ffa3c0', 23));

@@ -15,6 +15,7 @@ import { createGarden, gardenActors, gardenView, sellChild, startPoop, takeOffli
 
 import { explore, farmView, meetBeast, pickUp, sellGoods, tend } from './farming.mjs';
 import { goodsCount } from './public/farm.mjs';
+import { dayOf, deliver } from './public/orders.mjs';
 import { carry, dropPassenger, hopOff, rideEvent } from './riding.mjs';
 import { isAway, seatedAt } from './whereabouts.mjs';
 import { createFun, funEvent, funView, heldBy, quitFun, updateFun } from './fun.mjs';
@@ -32,6 +33,7 @@ const assets = new Map([
   ['/game3d.js', ['game3d.js', 'text/javascript; charset=utf-8']],
   ['/models.bin', ['models.bin', 'application/octet-stream']],
   ['/farm.mjs', ['farm.mjs', 'text/javascript; charset=utf-8']],
+  ['/orders.mjs', ['orders.mjs', 'text/javascript; charset=utf-8']],
   ['/wild.mjs', ['wild.mjs', 'text/javascript; charset=utf-8']],
   ['/sound.mjs', ['sound.mjs', 'text/javascript; charset=utf-8']],
   ['/map.mjs', ['map.mjs', 'text/javascript; charset=utf-8']],
@@ -632,6 +634,12 @@ export function createGameServer({ lotoInterval = 4000, reconnectMs = 60000, bot
           const result = sellGoods(player);
           if (result.problem) return error(socket, result.problem);
           notice = result.notice;
+        } else if (message.mode === 'order') {
+          if (!nearMarket(player)) return error(socket, 'Mang hàng đến quầy để giao nhé.');
+          const order = Number.isInteger(message.order) && deliver(wallet, dayOf(now), message.order);
+          if (!order) return error(socket, 'Đơn này còn thiếu hàng hoặc đã giao rồi.');
+          if (!wallet.bucket.length) player.carryingBucket = false;
+          notice = '📋 ' + order.from + ' cảm ơn bạn! Nhận ' + order.reward + ' xu.';
         } else if (message.mode === 'sell' && nearMarket(player)) {
           const items = wallet.hand ? [wallet.hand] : player.carryingBucket ? wallet.bucket : [];
           if (!items.length) return error(socket, 'Hãy cầm món đồ hoặc xách xô đến quầy.');

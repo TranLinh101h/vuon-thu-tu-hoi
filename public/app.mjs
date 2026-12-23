@@ -1,5 +1,6 @@
 import { faces, requiredCoins, spendable, stakeUnit, fishPrices, market, nearMarket, slots, wardrobe } from './market.mjs';
-import { bedState, bedsPerField, careLabels, crops, finds, goods, goodsCount, goodsValue, nearestBed, nextCare, reach as bedReach } from './farm.mjs';
+import { bedPrices, bedState, careLabels, crops, finds, fits, goods, goodsCount, goodsValue, isTreeSpot, nearestBed, nextCare, openBed, reach as bedReach, spotsPerField, tools } from './farm.mjs';
+import { canDeliver, dayOf, delivered, ordersOf, stockOf } from './orders.mjs';
 import { beasts, findAt, findReach, findSpots, herd, petReach } from './wild.mjs';
 import { drawMini, drawWhole, landmarks, landPicture } from './map.mjs';
 import { createSound } from './sound.mjs';
@@ -101,6 +102,22 @@ function recordGoal(goal) {
   if (!sessionStorage.getItem(key)) sessionStorage.setItem(key, '1');
 }
 
+/** The three wishes of the day with what is still missing. */
+function orderRows() {
+  const day = dayOf(serverTime(performance.now()));
+  return [node('strong', '📋 Đơn hàng hôm nay'), ...ordersOf(day).map(order => {
+    const done = delivered(wallet, day, order.index), ready = !done && canDeliver(wallet, order), row = node('div', '', 'order' + (done ? ' goal-done' : ''));
+    row.append(node('b', order.from + ' cần'), node('span', order.items.map(item => item.icon + ' ' + item.label + ' ' + (done ? item.count : Math.min(stockOf(wallet, item), item.count) + '/' + item.count)).join(' · ')));
+    const give = button(done ? '✓ Đã giao' : 'Giao · ' + order.reward + ' xu', () => {
+      element('utility-panel').close();
+      startTrip(market, 70, () => send('shop', { mode: 'order', order: order.index }));
+    }, 'button small' + (ready ? ' primary' : ''));
+    give.disabled = !ready;
+    row.append(give);
+    return row;
+  })];
+}
+
 function renderUtility() {
   const content = element('utility-content');
   content.replaceChildren();
@@ -122,6 +139,7 @@ function renderUtility() {
     if (basket.children.length) content.append(basket);
     content.append(node('p', '💩 Phân bón · ' + wallet.manure + ' túi'));
   } else {
+    content.append(...orderRows());
     for (const [id,label] of [['chat','Gửi lời chào trong phòng'],['catch','Câu được một món ở hồ'],['table','Ngồi vào một bàn chơi'],['sow','Gieo một hạt giống ở nông trại'],['harvest','Thu hoạch cây đã chín'],['trade','Mang nông sản đi bán']]) {
       const done = Boolean(sessionStorage.getItem(goalKey() + '/' + id));
       content.append(node('p', (done ? '✓  ' : '○  ') + label, done ? 'goal-done' : ''));
@@ -1028,6 +1046,7 @@ function updateWallet(next) {
   element('wallet').textContent = '◉ ' + wallet.coins + ' xu Meo Meo';
   if (element('closet').open) drawCloset();
   if (element('utility-panel').open) renderUtility();
+  if (element('seed-panel').open) drawSeeds();
   if (sitting && tableState[sitting]) drawGame();
 }
 
@@ -1075,6 +1094,28 @@ function drawDice(content, game) {
   mat.append(board, sizes);
   element('table-center').append(mat);
 }
+
+/** Seconds of the latest frames, to tell how smooth the game runs on this device. */
+const beats = [];
+let beatShownAt = 0;
+function measureFrames(seconds, now) {
+  // A hidden tab or a long pause says nothing about the device.
+  if (!(seconds > 0) || seconds > 1) { beats.length = 0; return; }
+  beats.push(seconds);
+  if (beats.length > 240) beats.shift();
+  if (now - beatShownAt < 1000 || beats.length < 30 || !document.body.classList.contains('drawer-open') || activePane !== 'room') return;
+  beatShownAt = now;
+  element('frame-rate').textContent = frameReport();
+}
+function frameReport() {
+  const slow = [...beats].sort((a, b) => b - a)[Math.floor(beats.length * .05)], mean = beats.reduce((sum, value) => sum + value, 0) / beats.length;
+  return ['FPS ' + Math.round(1 / mean), 'lúc chậm nhất ' + Math.round(1 / slow), view?.stats && 'hình mức ' + (6 - view.stats.level) + '/6', view?.stats && view.stats.calls + ' lệnh vẽ, ' + Math.round(view.stats.triangles / 1000) + 'k tam giác', !view && 'bản 2D'].filter(Boolean).join(' · ');
+}
+element('copy-rate').onclick = async () => {
+  if (beats.length < 30) return;
+  const text = frameReport() + ' · ' + regions[region].label + ' · màn hình ' + innerWidth + '×' + innerHeight + ' @' + devicePixelRatio;
+  try { await navigator.clipboard.writeText(text); toast('Đã chép: ' + text); } catch { toast(text); }
+};
 
 let mirrorOutfit = {};
 function drawCloset() {
@@ -1161,15 +1202,16 @@ const serverTime = now => identity ? timeline.at(now) : Date.now();
 const ownField = () => farm.fields.find(({ id }) => id === identity)?.field;
 const bedAt = ({ field, bed }) => farm.fields.find(entry => entry.field === field)?.beds[bed];
 const careFor = (spot, time) => {
-  const owner = farm.fields.find(({ field }) => field === spot.field);
-  return owner && nextCare(owner.beds[spot.bed], time, owner.id === identity);
+  const owner = farm.fields.find(({ field }) => field === spot.field), own = owner?.id === identity;
+  if (!owner) return null;
+  if (openBed(owner.open, spot.bed)) return nextCare(owner.beds[spot.bed], time, own);
+  return own && spot.bed === owner.open ? 'open' : null;
 };
 /** The closest bed with something to do. */
 function findBed(point, time) {
   let best, gap = bedReach;
   for (const { field } of farm.fields) {
-    if (Math.abs(fields[field].x - point.x) > 190 || Math.abs(fields[field].y - point.y) > 160) continue;
-    for (let bed = 0; bed < bedsPerField; bed++) {
+    for (let bed = 0; bed < spotsPerField; bed++) {
       const spot = { field, bed, ...bedOf(field, bed) }, away = Math.hypot(point.x - spot.x, point.y - spot.y);
       if (away < gap && careFor(spot, time)) { best = spot; gap = away; }
     }
@@ -1184,6 +1226,11 @@ function tendBed(spot) {
     const { left } = bedState(plant, serverTime(performance.now()));
     return toast(crops[plant.crop].icon + ' ' + crops[plant.crop].label + (left <= 0 ? ' đã chín' : ' đang lớn, còn khoảng ' + (left < 60000 ? Math.ceil(left / 1000) + ' giây' : Math.ceil(left / 60000) + ' phút')) + '.');
   }
+  if (care === 'open') {
+    if (spendable(wallet) < bedPrices[spot.bed]) return toast('Cần ' + bedPrices[spot.bed] + ' xu để mở luống này.');
+    stopMovement();
+    return send('tend', { mode: 'open', field: spot.field, bed: spot.bed });
+  }
   if (care !== 'sow') { stopMovement(); return send('tend', { mode: care, field: spot.field, bed: spot.bed }); }
   stopMovement();
   sowing = spot;
@@ -1191,17 +1238,35 @@ function tendBed(spot) {
   sound.play('open');
   element('seed-panel').showModal();
 }
+const placeNames = { bed: 'Trồng ở luống', vine: 'Giàn leo · hái nhiều lứa', tree: 'Cây ăn quả · trồng một lần, không cần tưới' };
 function drawSeeds() {
-  element('seed-list').replaceChildren(...Object.entries(crops).map(([id, { icon, label, seed, sell, grow }]) => {
-    const choice = button('', () => {
-      element('seed-panel').close();
-      if (sowing) send('tend', { mode: 'sow', field: sowing.field, bed: sowing.bed, crop: id });
-    }, 'seed');
-    choice.append(node('i', icon), node('b', label), node('small', 'Hạt ' + seed + ' xu · bán ' + sell + ' xu'), node('small', '⏱ ' + (grow / 60000).toLocaleString('vi') + ' phút'));
-    choice.disabled = spendable(wallet) < seed;
-    return choice;
-  }));
+  const list = element('seed-list'), mine = farm.fields.find(({ id }) => id === identity);
+  element('seed-title').textContent = sowing && isTreeSpot(sowing.bed) ? 'Chọn cây ăn quả' : 'Chọn hạt giống';
+  list.replaceChildren();
+  for (const [place, title] of Object.entries(placeNames)) {
+    const some = Object.entries(crops).filter(([id, crop]) => (crop.place ?? 'bed') === place && (!sowing || fits(id, sowing.bed)));
+    if (!some.length) continue;
+    const row = node('div', '', 'seed-row');
+    row.append(...some.map(([id, { icon, label, seed, sell, grow, harvests, gives = 1, calm }]) => {
+      const choice = button('', () => {
+        element('seed-panel').close();
+        if (sowing) send('tend', { mode: 'sow', field: sowing.field, bed: sowing.bed, crop: id });
+      }, 'seed');
+      choice.append(node('i', icon), node('b', label), node('small', (place === 'bed' ? 'Hạt ' : 'Cây ') + seed + ' xu · bán ' + (gives > 1 ? gives + ' quả × ' : '') + sell + ' xu'),
+        node('small', '⏱ ' + (grow / 60000).toLocaleString('vi') + ' phút' + (harvests ? ' × ' + harvests + ' lứa' : '') + (calm ? ' · luống cạnh ít sâu' : '')));
+      choice.disabled = spendable(wallet) < seed;
+      return choice;
+    }));
+    list.append(node('strong', title, 'seed-kind'), row);
+  }
   element('buy-manure').textContent = '💩 Mua phân bón · 2 xu (đang có ' + wallet.manure + ')';
+  const shelf = element('farm-tools'), offer = (id, owned) => {
+    const { icon, label, price, hint } = tools[id];
+    const buy = button(icon + ' ' + label + (owned ? ' · đã có' : ' · ' + price + ' xu') + ' · ' + hint.toLowerCase(), () => { element('seed-panel').close(); send('tend', { mode: id, field: sowing.field, bed: sowing.bed }); });
+    buy.disabled = owned || spendable(wallet) < price;
+    return buy;
+  };
+  shelf.replaceChildren(...(sowing && !isTreeSpot(sowing.bed) ? [offer('sprinkler', mine?.sprinklers?.includes(sowing.bed)), offer('scarecrow', Boolean(mine?.scarecrow))] : []));
 }
 element('buy-manure').onclick = () => send('tend', { mode: 'manure' });
 element('farm-action').onclick = () => bedInReach && tendBed(bedInReach);
@@ -1549,7 +1614,7 @@ function drawFlatWilds(now) {
   for (const { id, field, beds } of farm.fields) beds.forEach((plant, index) => {
     const spot = bedOf(field, index), state = bedState(plant, time);
     if (!plant) return;
-    put(state.share < .3 ? '🌱' : state.ripe ? crops[plant.crop].icon : '🌿', spot.x, spot.y + 8, 18 + state.share * 14);
+    put(state.ripe ? crops[plant.crop].icon : isTreeSpot(index) ? '🌳' : state.share < .3 && !plant.times ? '🌱' : '🌿', spot.x, spot.y + 8, (18 + state.share * 14) * (plant.big && state.ripe ? 1.5 : 1));
     const care = { water: '💧', worm: '🐛', harvest: '✨' }[nextCare(plant, time, id === identity)];
     if (care) put(care, spot.x + 18, spot.y - 12, 15);
   });
@@ -1646,6 +1711,7 @@ function frame(now) {
   const rawSeconds = Math.max(0, now - lastFrame) / 1000;
   const elapsed = Math.min(.05, rawSeconds);
   lastFrame = now;
+  measureFrames(rawSeconds, now);
   if (dialog.open) {
     const timer = element('round-timer');
     if (timer && countdownTo) {
