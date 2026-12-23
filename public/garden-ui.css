@@ -289,6 +289,15 @@ body { background:#f1ecda; }
 .fun-panel strong { font-size:clamp(1rem,1.7vw,1.3rem); font-variant-numeric:tabular-nums; } .fun-panel span { font-size:.84rem; }
 .fun-tools { display:flex; flex-wrap:wrap; justify-content:center; gap:6px; margin-top:4px; } .fun-tools:empty { display:none; }
 .fun-tools .button { min-height:36px; border-radius:18px; background:linear-gradient(#fff6dc,#ffe6ae); color:#583913; border:2px solid #f3cf83; }
+/* The panel lies over the lane, so a finger that starts on its text still aims. */
+.fun-panel { pointer-events:none; } .fun-tools .button { pointer-events:auto; }
+.fun-panel.aside { left:max(16px,env(safe-area-inset-left)); top:calc(max(10px,env(safe-area-inset-top)) + clamp(48px,6.4vw,93px) + 46px); transform:none; max-width:250px; }
+.scene:has(.fun-panel.aside:not([hidden])) #poop-action { display:none; }
+/* With the bow in the hand the right side is for aiming. Its button waits in the corner over the stick. */
+.quiver { position:absolute; z-index:2; left:max(16px,env(safe-area-inset-left)); top:calc(max(10px,env(safe-area-inset-top)) + clamp(48px,6.4vw,93px) + 46px); min-height:42px; padding:6px 16px; border-radius:24px; background:linear-gradient(#fff6dc,#ffe6ae); color:#583913; border:2px solid #f3cf83; box-shadow:0 3px 0 #62703c50; font-weight:750; white-space:nowrap; }
+.quiver[hidden],.armed .garden-emotes,.armed #poop-action { display:none; }
+@media (orientation:landscape) and (max-height:550px) { .fun-panel.aside { left:max(8px,env(safe-area-inset-left)); top:clamp(75px,10vw,90px); max-width:226px; } .quiver { left:max(8px,env(safe-area-inset-left)); top:clamp(75px,10vw,90px); min-height:38px; padding:3px 13px; font-size:.84rem; } }
+@media (orientation:portrait) and (max-width:760px) { .quiver,.fun-panel.aside { left:12px; top:98px; } .fun-panel.aside { max-width:calc(100% - 210px); } }
 .sight { position:absolute; z-index:1; left:0; top:0; width:58px; height:58px; border-radius:50%; pointer-events:none; border:3px solid #ff3d5a; box-shadow:0 0 0 2px #ffffffd0,inset 0 0 0 2px #ffffff80; will-change:transform; }
 .sight::before,.sight::after { content:''; position:absolute; background:#ff3d5a; box-shadow:0 0 0 1px #ffffffb0; }
 .sight::before { left:50%; top:16px; bottom:16px; width:2px; margin-left:-1px; } .sight::after { top:50%; left:16px; right:16px; height:2px; margin-top:-1px; }
@@ -296,6 +305,7 @@ body { background:#f1ecda; }
 #smoothness { flex:1 0 100%; } #smoothness p { margin:4px 0; }
 @media (orientation:portrait) and (max-width:760px) { .air { left:12px; top:98px; transform:none; max-width:calc(100% - 210px); } .air small { white-space:normal; } }
 .family { flex:none; width:100%; text-align:center; padding:4px; border-radius:14px; background:#ffeef4; } .family summary { cursor:pointer; font-weight:700; padding:6px; } .family .places { margin:4px 0; flex-flow:row wrap; }
+.family.friends { margin-bottom:6px; background:#e8f2ff; } .friends .button { border-color:#7fb0ee; }
 /* A narrow phone held upright: the sign makes room, so that chat, sound and settings stay on the screen. */
 @media (orientation:portrait) and (max-width:520px) {
   .in-room .brand { display:none; } .in-room .header-actions { width:100%; } .in-room #connection { margin-right:auto; }

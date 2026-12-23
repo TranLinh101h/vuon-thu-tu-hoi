@@ -26,7 +26,7 @@ Người chơi chỉ cần `npm ci` và `npm start`, vì hai tệp 3D đã dựn
 ## Khu đất, nông trại và khám phá
 
 - **Khu đất** rộng khoảng 27 lần vườn cũ. Bốn cổng rào dẫn ra Rừng Thông (bắc), Rừng Trúc và Đồng Voi (đông), Nông trại (nam), Rừng Phong, Hồ lớn và Rừng Nấm (tây). Hồ lớn cũng câu cá được.
-- **Bản đồ nhỏ** ở góc phải cho biết hướng đi, bạn bè và các nơi gần đó. Chạm vào (hoặc nhấn M) để mở bản đồ lớn, chạm một nơi để tự đi tới.
+- **Bản đồ nhỏ** ở góc phải cho biết hướng đi, bạn bè và các nơi gần đó. Chạm vào (hoặc nhấn M) để mở bản đồ lớn, chạm một nơi để tự đi tới. Bạn bè hiện bằng mặt con thú trong vòng xanh, mũi nhọn chỉ hướng họ đang đi. Bạn ở ngoài khung bản đồ nhỏ thì nằm ở mép, mũi nhọn chỉ đường tới họ. Trong bản đồ lớn, mục **Bạn đang chơi** ghi mỗi người đang ở đâu, cách bao xa. Chạm tên hoặc chạm hình để tự đi tới, bạn ấy đi chỗ khác thì vẫn bám theo.
 - **Nông trại:** mỗi người có 6 luống riêng, mua thêm được 3 luống, vòi tưới tự động và bù nhìn. Có 16 loại cây, gồm hai loại leo giàn hái được ba lần và hai loại cây ăn quả hái mãi. Thỉnh thoảng cây ra quả khổng lồ, bán được gấp ba. Bảng **Đơn hàng** có ba đơn mỗi ngày, trả hơn giá quầy. Gieo hạt, tưới khi thấy 💧, bắt sâu khi thấy 🐛, bón phân (nhặt 💩 hoặc mua 2 xu) để được gấp đôi quả, thu hoạch rồi mang 🧺 đến quầy bán. Cây chỉ lớn khi đất còn ướt. Bạn bè có thể tưới và bắt sâu giúp nhau, chỉ chủ luống được gieo và thu hoạch. Luống được lưu trong hồ sơ.
 - **Rừng:** 9 loài thú hoang (21 con). Vuốt ve để ghi vào Sổ khám phá, cho ăn món chúng thích để nhận quà. Nhặt quả thông, măng, nấm, lá phong, lông vũ và pha lê để bán. Lần đầu tới một vùng được 3 xu, làm quen một loài được 4 xu.
 - **Khu vui chơi** nằm phía đông, sau Rừng Trúc và Đồng Voi. **Bãi biển** nằm phía nam, dưới Nông trại, có cầu gỗ và một đảo nhỏ. Xuống nước thì nhân vật bơi, chậm hơn đi bộ.
@@ -53,7 +53,7 @@ Bản 2D dự phòng chỉ có đua xe đạp. Giá vé, điểm và đường r
 ### Săn thú
 
 - Mua cung (25 xu) và mũi tên (1 xu một mũi) ở **Chòi thợ săn**, ngay cổng Rừng Thông.
-- Vào một khu rừng, bấm "Cầm cung" (phím F). Trên điện thoại, kéo ở nửa phải màn hình về phía con thú rồi thả tay. Trên máy tính, giữ chuột vào con thú rồi thả.
+- Vào một khu rừng, bấm "Cầm cung" (phím F). Nút **Cất cung** kèm số mũi tên nằm ở góc trái phía trên, không che con thú và không vướng tay ngắm. Trên điện thoại, kéo ở nửa phải màn hình về phía con thú rồi thả tay. Trên máy tính, giữ chuột vào con thú rồi thả.
 - Trúng mà chưa đủ số mũi thì con thú chạy đi. Đủ số mũi thì nó biến mất trong làn khói và để lại thịt. Người bắn mũi cuối được nhặt trước 10 giây.
 - Con vừa được cho ăn thì 30 giây sau mới bắn được. Mỗi loài luôn còn ít nhất một con, trừ gấu nâu vì cả rừng chỉ có một con. Tên bắn vào những con này được trả lại.
 

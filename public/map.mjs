@@ -127,25 +127,33 @@ const areas = {
 /** The places on the map of the zone around this point. */
 export const placesAt = point => areas[zoneOf(point)].marks;
 
-function person(ctx, x, y, size, own, heading) {
-  ctx.save(); ctx.translate(x, y);
-  if (own) {
-    ctx.rotate(heading);
-    ctx.beginPath(); ctx.moveTo(0, -size * 1.5); ctx.lineTo(size, size); ctx.lineTo(0, size * .45); ctx.lineTo(-size, size); ctx.closePath();
-    ctx.fillStyle = '#ff5d4d';
-  } else { ctx.beginPath(); ctx.arc(0, 0, size * .8, 0, 7); ctx.fillStyle = '#4a90e2'; }
-  ctx.strokeStyle = '#fff'; ctx.lineWidth = size * .42; ctx.lineJoin = 'round'; ctx.stroke(); ctx.fill();
+/** The arrow of the player. */
+function person(ctx, x, y, size, heading) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(heading);
+  ctx.beginPath(); ctx.moveTo(0, -size * 1.5); ctx.lineTo(size, size); ctx.lineTo(0, size * .45); ctx.lineTo(-size, size); ctx.closePath();
+  ctx.fillStyle = '#ff5d4d'; ctx.strokeStyle = '#fff'; ctx.lineWidth = size * .42; ctx.lineJoin = 'round'; ctx.stroke(); ctx.fill();
   ctx.restore();
+}
+/** A friend: the face in a blue ring. The beak points where the friend walks. Without a heading there is none. */
+function buddy(ctx, x, y, size, icon, heading) {
+  if (heading !== null) {
+    ctx.save(); ctx.translate(x, y); ctx.rotate(heading);
+    ctx.beginPath(); ctx.moveTo(0, -size * 1.2); ctx.lineTo(size * .5, -size * .36); ctx.lineTo(-size * .5, -size * .36); ctx.closePath();
+    ctx.fillStyle = '#1f6fe0'; ctx.strokeStyle = '#fff'; ctx.lineWidth = size * .16; ctx.lineJoin = 'round'; ctx.stroke(); ctx.fill();
+    ctx.restore();
+  }
+  const picture = sticker(icon, size, size * .13, '#e4f1ff', '#1f6fe0');
+  ctx.drawImage(picture, x - picture.width / 2, y - picture.height / 2);
 }
 
 const stickers = new Map();
 /** A round picture with an icon. Emoji are slow to draw, so each one is painted once and copied after that. */
-function sticker(icon, size, line) {
-  const key = icon + size;
+function sticker(icon, size, line, back = '#fffbe9', rim = '#8b6a4c') {
+  const key = icon + size + rim;
   if (stickers.has(key)) return stickers.get(key);
   const picture = document.createElement('canvas'), side = picture.width = picture.height = Math.ceil(size * 1.6), ctx = picture.getContext('2d'), middle = side / 2;
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#fffbe9'; ctx.strokeStyle = '#8b6a4c'; ctx.lineWidth = line;
+  ctx.fillStyle = back; ctx.strokeStyle = rim; ctx.lineWidth = line;
   ctx.beginPath(); ctx.arc(middle, middle, size * .6, 0, 7); ctx.fill(); ctx.stroke();
   ctx.font = Math.round(size * .74) + 'px system-ui'; ctx.fillStyle = '#4b3a33'; ctx.fillText(icon, middle, middle + size * .05);
   stickers.set(key, picture);
@@ -154,7 +162,7 @@ function sticker(icon, size, line) {
 
 /**
  * Small map: the land around the player with north up. Places outside it stay on the rim as pointers.
- * state: { x, y, heading, others, field, path }
+ * state: { x, y, heading, friends, kids, field, path }
  */
 export function drawMini(canvas, state) {
   const ctx = canvas.getContext('2d'), { width: w, height: h } = canvas, k = w / 1250, zone = zoneOf(state), { box, back, marks: places, spots } = areas[zone], picture = areas[zone].picture();
@@ -179,8 +187,12 @@ export function drawMini(canvas, state) {
     ctx.drawImage(picture, cx - picture.width / 2, cy - picture.height / 2);
   }
   ctx.globalAlpha = 1;
-  for (const { x, y } of state.others) person(ctx, Math.max(6, Math.min(w - 6, px(x))), Math.max(6, Math.min(h - 6, py(y))), w / 40);
-  person(ctx, w / 2, h / 2, w / 26, true, state.heading);
+  // A friend outside the small map waits on the rim, in the direction to go.
+  for (const { x, y, icon, heading } of state.friends) {
+    const dx = px(x) - w / 2, dy = py(y) - h / 2, big = w / 8.5, room = big * 1.2, fits = Math.min(1, (w / 2 - room) / Math.abs(dx), (h / 2 - room) / Math.abs(dy));
+    buddy(ctx, w / 2 + dx * fits, h / 2 + dy * fits, big, icon, fits < 1 ? Math.atan2(dx, -dy) : heading);
+  }
+  person(ctx, w / 2, h / 2, w / 26, state.heading);
 }
 
 /** Large map of everything. Returns a function that turns a point of the canvas into a place on the land. */
@@ -208,7 +220,11 @@ export function drawWhole(canvas, state) {
   for (const { x, y, icon, label } of zone === 'land' ? [...marks, { ...regions.village, y: 60 }] : marks) plate(zone === 'peak' ? icon : icon + ' ' + label, px(x), py(y), w / (zone === 'peak' ? 30 : 52), '#fffbe9ee', '#54412f');
   for (const { x, y, icon } of state.kids ?? []) plate(icon, px(x), py(y), w / (zone === 'peak' ? 34 : 56), '#ffd9e8ee', '#54412f');
   if (state.field) plate('⭐ Vườn của bạn', px(state.field.x), py(state.field.y), w / 62, '#ffd75eee', '#5b4317');
-  for (const { x, y, name } of state.others) { person(ctx, px(x), py(y), w / (zone === 'peak' ? 60 : 110)); plate(name, px(x), py(y) - w / (zone === 'peak' ? 24 : 42), w / (zone === 'peak' ? 38 : 72), '#4a90e2ee', '#ffffff'); }
-  person(ctx, px(state.x), py(state.y), w / (zone === 'peak' ? 44 : 80), true, state.heading);
+  for (const { x, y, name, icon, heading } of state.friends) {
+    const big = w / (zone === 'peak' ? 17 : 30);
+    buddy(ctx, px(x), py(y), big, icon, heading);
+    plate(name, px(x), py(y) - big * (heading !== null && Math.cos(heading) > .3 ? 1.75 : 1.2), big * .5, '#1f6fe0ee', '#ffffff');
+  }
+  person(ctx, px(state.x), py(state.y), w / (zone === 'peak' ? 44 : 80), state.heading);
   return (x, y) => ({ x: x / k + box.left, y: y / k + box.top });
 }

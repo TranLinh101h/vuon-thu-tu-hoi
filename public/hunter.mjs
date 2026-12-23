@@ -5,12 +5,16 @@ import { beasts, herd } from './wild.mjs';
 import { nearHut } from './world.mjs';
 
 /** The hunt as the player sees it: buying a bow, aiming with a drag, arrows on their way and meat on the ground. */
-export function createHunter({ button, send, toast, sound, show, tell, stopMovement, state }) {
-  let world = { beasts: {}, meat: [] }, flights = [], known = false, shotAt = 0;
+export function createHunter({ button, send, toast, sound, show, stopMovement, state }) {
+  let world = { beasts: {}, meat: [] }, flights = [], known = false, told = false, shotAt = 0;
   const scene = document.querySelector('.scene'), aim = { pointer: null, touch: false, x: 0, y: 0, fromX: 0, fromY: 0, dragged: false };
   const me = () => state.roster.find(player => player.id === state.identity);
   const armed = () => Boolean(me()?.bow);
   const ask = (mode, more) => send('hunt', { mode, ...more });
+  // Arrows left and the way to put the bow back. It keeps to the corner over the stick, away from animals and the aiming thumb.
+  const quiver = button('', () => ask('rest'), 'button quiver');
+  quiver.hidden = true;
+  scene.append(quiver);
 
   /** Direction of the bow. A drag points where the arrow goes, a mouse or a short tap points at a place. */
   function direction(time) {
@@ -93,9 +97,12 @@ export function createHunter({ button, send, toast, sound, show, tell, stopMovem
       show('hold-bow', free && wallet.bow && !own?.bow && canHunt(spot) && '🏹 Cầm cung · ' + wallet.arrows + ' mũi', () => ask('hold'));
       near = free && reachable(time);
       show('take-meat', near && '🥩 Nhặt ' + goods['meat-' + near.kind].label.toLowerCase(), take);
-      if (own?.bow && active) tell('🏹 ' + wallet.arrows + ' mũi tên', known ? '' : 'Kéo về phía con thú để ngắm, thả tay để bắn', [['rest', 'Cất cung', () => ask('rest')]]);
-      else if (aim.pointer !== null) aim.pointer = null;
-      return Boolean(own?.bow && active);
+      const ready = Boolean(own?.bow && active), text = '🏹 ' + (wallet.arrows || 'Hết tên') + ' · Cất cung';
+      quiver.hidden = !ready;
+      document.body.classList.toggle('armed', ready);
+      if (!ready) aim.pointer = null;
+      else if (quiver.textContent !== text) quiver.textContent = text;
+      if (ready && !known && !told) { told = true; toast('Kéo về phía con thú để ngắm, thả tay để bắn.'); }
     },
     key(key) {
       if (key === 'e' && near) { take(); return true; }
@@ -103,6 +110,6 @@ export function createHunter({ button, send, toast, sound, show, tell, stopMovem
       ask(armed() ? 'rest' : 'hold');
       return true;
     },
-    reset() { world = { beasts: {}, meat: [] }; flights = []; aim.pointer = null; near = undefined; },
+    reset() { quiver.hidden = true; document.body.classList.remove('armed'); world = { beasts: {}, meat: [] }; flights = []; aim.pointer = null; near = undefined; },
   };
 }

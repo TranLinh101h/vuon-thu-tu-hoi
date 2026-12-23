@@ -10,6 +10,7 @@ import { createScope } from './scope.mjs';
 import { createSound } from './sound.mjs';
 import { createPrediction, createTimeline, createTrack } from './motion.mjs';
 import { straighten, walkRoute } from './route.mjs';
+import { createFriends } from './friends.mjs';
 import { createExtras } from './extras.mjs';
 import { beastNow } from './hunt.mjs';
 import { racePace } from './park.mjs';
@@ -1244,21 +1245,37 @@ for (const [id,mode] of [['bag-open','bag'],['goals-open','goals']]) {
 }
 element('store').onclick=()=>{route=null;send('shop',{mode:'store'});};
 element('carry').onclick=()=>send('shop',{mode:'carry'});
-function startTrip(destination, reach, arrival) {
+/** The way from here to a place, as a line of points to walk along. */
+function wayTo(from, destination, reach, hurry) {
+  const steps = walkRoute(from, destination, reach, hurry);
+  if (!steps) return null;
+  const path = straighten(from, steps);
+  let length = 0, last = from;
+  for (const point of path) { length += Math.hypot(point.x - last.x, point.y - last.y); last = point; }
+  return { path, destination, distance: p => Math.hypot(p.x - destination.x, p.y - destination.y), deadline: performance.now() + 6000 + length / speed * 1500 / Math.min(1, paceAt(self.confirmed, self.confirmed.ride)) };
+}
+/** chase: gives the place again while walking, for somebody who moves. */
+function startTrip(destination, reach, arrival, chase) {
   if (!self?.confirmed || sitting) return;
   if (garden.visitors.includes(identity)) return toast('Ra khỏi nhà trước nhé.');
   if (self.confirmed.fun || self.confirmed.trip) return toast('Chơi xong trò này đã nhé.');
   if (self.confirmed.behind) return toast('Xuống xe rồi tự đi nhé.');
   if (zoneOf(self.confirmed) !== zoneOf(destination)) return toast(zoneOf(self.confirmed) === 'peak' ? 'Xuống núi trước nhé.' : 'Nổi lên mặt nước trước nhé.');
   stopMovement();
-  const distance = p => Math.hypot(p.x-destination.x, p.y-destination.y);
-  if (distance(self.confirmed)<=reach) return arrival();
-  const steps = walkRoute(self.confirmed, destination, reach);
-  if (!steps) return toast('Đường đang bị chắn. Hãy lại gần rồi thử lại.');
-  const path = straighten(self.confirmed, steps);
-  let length = 0, last = self.confirmed;
-  for (const point of path) { length += Math.hypot(point.x - last.x, point.y - last.y); last = point; }
-  route={path, destination, distance, reach, arrival, deadline:performance.now()+6000+length/speed*1500/Math.min(1, paceAt(self.confirmed, self.confirmed.ride))};
+  if (Math.hypot(self.confirmed.x - destination.x, self.confirmed.y - destination.y) <= reach) return arrival();
+  const way = wayTo(self.confirmed, destination, reach);
+  if (!way) return toast('Đường đang bị chắn. Hãy lại gần rồi thử lại.');
+  route = { ...way, reach, arrival, chase, checkAt: 0 };
+}
+/** Bends the way when the friend at its end walked on. Far away a new search costs more and matters less. */
+function keepUp(now) {
+  const { chase, destination, reach } = route, spot = chase?.(), own = self.confirmed;
+  if (!spot) return;
+  const left = route.distance(own), missed = left <= reach && Math.hypot(spot.x - own.x, spot.y - own.y) > reach + 20;
+  if (!missed && (now < route.checkAt || Math.hypot(spot.x - destination.x, spot.y - destination.y) < Math.max(60, left * .25))) return;
+  route.checkAt = now + 1200;
+  const way = wayTo(self, spot, reach, 1.5);
+  if (way?.path.length) Object.assign(route, way);
 }
 /** Server clock as drawn on screen. Wild animals and plants follow it. */
 const serverTime = now => identity ? timeline.at(now) : Date.now();
@@ -1393,12 +1410,13 @@ const extras = createExtras({ element, node, button, send, toast, sound, startTr
     return hit.beast ? beastSpot(herd.findIndex(({ id }) => id === hit.beast)) : hit.player ? roster.find(({ id }) => id === hit.player.id) : hit.ground;
   } } });
 
-let heading = 0, mapDrawnAt = 0;
+const friends = createFriends({ node, button, toast, startTrip, glyphs, state: { get identity() { return identity; }, get self() { return self; }, get players() { return drawnPlayers; } } });
+let heading = 0, mapDrawnAt = 0, wholeDrawnAt = 0;
 const mapState = () => {
   const field = ownField();
-  return { x: self.x, y: self.y, heading, kids: extras.nursery.around(zoneOf(self), glyphs), others: drawnPlayers.filter(player => player.id !== identity && player.online && zoneOf(player) === zoneOf(self)), field: field === undefined || zoneOf(self) !== 'land' ? null : fields[field], path: route?.path };
+  return { x: self.x, y: self.y, heading, kids: extras.nursery.around(zoneOf(self), glyphs), friends: friends.marks(performance.now()), field: field === undefined || zoneOf(self) !== 'land' ? null : fields[field], path: route?.path };
 };
-let mapPicture;
+let mapPicture, wholePicture;
 function refreshMap(now, input) {
   if (!self) return;
   if (input.x || input.y) heading = Math.atan2(input.x, -input.y);
@@ -1406,8 +1424,15 @@ function refreshMap(now, input) {
   if (next !== region || !element('region-name').textContent) { region = next; element('region-name').textContent = regions[region].icon + ' ' + regions[region].label; }
   if (now - mapDrawnAt < 90) return;
   mapDrawnAt = now;
+  friends.watch(now);
   const state = mapState(), round = ({ x, y }) => Math.round(x) + ',' + Math.round(y);
-  const picture = [round(state), state.heading.toFixed(2), state.field ? round(state.field) : '', ...state.others.map(round), '|', ...state.kids.map(({ x, y }) => (x >> 4) + ',' + (y >> 4)), '|', ...(state.path ?? []).map(round)].join(' ');
+  const picture = [round(state), state.heading.toFixed(2), state.field ? round(state.field) : '', ...state.friends.map(friend => round(friend) + friend.icon + (friend.heading?.toFixed(1) ?? '')), '|', ...state.kids.map(({ x, y }) => (x >> 4) + ',' + (y >> 4)), '|', ...(state.path ?? []).map(round)].join(' ');
+  // Friends keep walking while the large map is open.
+  if (element('map-panel').open && now - wholeDrawnAt > 250) {
+    wholeDrawnAt = now;
+    friends.refresh();
+    if (picture !== wholePicture) { wholePicture = picture; mapToLand = drawWhole(element('map-canvas'), state); }
+  }
   // Nothing moved, so the last picture still fits.
   if (picture === mapPicture) return;
   mapPicture = picture;
@@ -1421,6 +1446,8 @@ function openMap() {
   const field = ownField(), places = zoneOf(self) !== 'land' ? placesAt(self) : [...(field === undefined ? [] : [{ icon: '⭐', label: 'Vườn của bạn', ...fields[field], reach: 40 }]), { ...regions.village, reach: 60 }, ...placesAt(self)];
   element('map-places').replaceChildren(...places.map(place => button(place.icon + ' ' + place.label, () => travel(place, place.reach))));
   extras.nursery.openMap(zoneOf(self), glyphs, () => element('map-panel').close());
+  friends.openMap(() => element('map-panel').close());
+  wholePicture = undefined;
   sound.play('open');
   element('map-panel').showModal();
 }
@@ -1444,7 +1471,9 @@ const farSight = createScope({ dialog: element('scope-panel'), canvas: element('
   } });
 element('map-canvas').onclick = event => {
   const box = event.target.getBoundingClientRect(), scale = event.target.width / box.width;
-  travel(mapToLand((event.clientX - box.left) * scale, (event.clientY - box.top) * scale), 60);
+  const spot = mapToLand((event.clientX - box.left) * scale, (event.clientY - box.top) * scale), finger = mapToLand(24 * scale, 0).x - mapToLand(0, 0).x;
+  const friend = friends.marks(performance.now()).map(mark => ({ id: mark.id, away: Math.hypot(mark.x - spot.x, mark.y - spot.y) })).sort((a, b) => a.away - b.away)[0];
+  if (friend?.away < finger) friends.visit(friend.id); else travel(spot, 60);
 };
 element('sell').onclick=()=>startTrip(market,78,()=>send('shop',{mode:'sell'}));
 element('child-sale').onclick=()=>{
@@ -1466,6 +1495,7 @@ function vector() {
     element('invite-panel').open || document.activeElement instanceof HTMLInputElement) return { x: 0, y: 0 };
   if (route && (keys.size || touch.x || touch.y)) route = null;
   if (route && self?.confirmed) {
+    keepUp(now);
     const p = self.confirmed;
     if (route.distance(p) <= route.reach) {
       const arrival = route.arrival;

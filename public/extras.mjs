@@ -154,7 +154,7 @@ export function createExtras({ element, node, button, send, toast, sound, startT
   const nursery = createNursery({ node, button, send, sound, show, stopMovement, startTrip, toast, state });
   const fair = createFair({ send, toast, sound, tell, play, state });
   let drawnAt = 0;
-  const hunter = createHunter({ button, send, toast, sound, show, tell, stopMovement, state });
+  const hunter = createHunter({ button, send, toast, sound, show, stopMovement, state });
 
   return {
     show, ask,
@@ -246,18 +246,19 @@ export function createExtras({ element, node, button, send, toast, sound, startT
       const closed = near && fun[near].phase === 'run';
       show('fun-action', near && (closed ? attractions[near].icon + ' Đang chạy, đợi lượt sau' : attractions[near].icon + ' ' + attractions[near].label + (tickets[near] ? ' · ' + tickets[near] + ' xu' : ' · miễn phí')), () => closed || play(near, 'join')).disabled = Boolean(closed);
       aim.on = false;
-      const kind = own?.fun?.kind, hunting = hunter.look(time, active);
+      const kind = own?.fun?.kind;
+      hunter.look(time, active);
       beach.look(time, active);
       diver.look(time, active && !own?.fun);
       const board = climber.look(time, active && !own?.fun);
       nursery.look(time, active && !own?.fun);
       travelled(state.self);
-      if (!hunting) {
-        if (!kind || !fun) board ? tell(board.title, board.text, []) : tell('', '', []);
-        else if (kind === 'karts') fair.kartsPanel(own, fun);
-        else if (kind === 'toss') aim.on = fair.tossPanel(own, fun) && 'toss';
-        else (kind === 'archery' ? archeryPanel : kind === 'race' ? racePanel : ridePanel)(own, time);
-      }
+      if (!kind || !fun) board ? tell(board.title, board.text, []) : tell('', '', []);
+      else if (kind === 'karts') fair.kartsPanel(own, fun);
+      else if (kind === 'toss') aim.on = fair.tossPanel(own, fun) && 'toss';
+      else (kind === 'archery' ? archeryPanel : kind === 'race' ? racePanel : ridePanel)(own, time);
+      // While somebody aims, the panel leaves the middle to the targets.
+      panel.classList.toggle('aside', Boolean(aim.on));
       if (!aim.on) { aim.pointer = null; aim.x = aim.y = 0; }
       // Three beeps and a start signal.
       if (kind === 'race' && fun.race.phase === 'gather') { const count = left(fun.race.startsAt, time); if (count !== beeped && count <= 3) sound.play(count ? 'beep' : 'zoom'); beeped = count; }

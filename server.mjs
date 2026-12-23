@@ -50,6 +50,7 @@ const assets = new Map([
   ['/deep.mjs', ['deep.mjs', 'text/javascript; charset=utf-8']],
   ['/peak.mjs', ['peak.mjs', 'text/javascript; charset=utf-8']],
   ['/kids.mjs', ['kids.mjs', 'text/javascript; charset=utf-8']],
+  ['/friends.mjs', ['friends.mjs', 'text/javascript; charset=utf-8']],
   ['/nursery.mjs', ['nursery.mjs', 'text/javascript; charset=utf-8']],
   ['/scope.mjs', ['scope.mjs', 'text/javascript; charset=utf-8']],
   ['/climber.mjs', ['climber.mjs', 'text/javascript; charset=utf-8']],
