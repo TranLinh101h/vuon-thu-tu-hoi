@@ -11,6 +11,7 @@ import { animals, canFish, closeActions, gardenActions, inGestureRange, move, ne
 import { cancelGame, gameAction, gameView, startGame, updateGame } from './rules.mjs';
 import { botNames, playBots } from './bots.mjs';
 import { pickCatch, pickSeaCatch } from './fishing.mjs';
+import { bringKids, helpOut, kidEvent, kidsView, kidView, takeKids } from './family.mjs';
 import { createGarden, gardenActors, gardenView, sellChild, startPoop, takeOffline, updateGarden, visitHouse } from './garden.mjs';
 
 import { explore, farmView, meetBeast, pickUp, sellGoods, tend } from './farming.mjs';
@@ -48,6 +49,8 @@ const assets = new Map([
   ['/ground.mjs', ['ground.mjs', 'text/javascript; charset=utf-8']],
   ['/deep.mjs', ['deep.mjs', 'text/javascript; charset=utf-8']],
   ['/peak.mjs', ['peak.mjs', 'text/javascript; charset=utf-8']],
+  ['/kids.mjs', ['kids.mjs', 'text/javascript; charset=utf-8']],
+  ['/nursery.mjs', ['nursery.mjs', 'text/javascript; charset=utf-8']],
   ['/scope.mjs', ['scope.mjs', 'text/javascript; charset=utf-8']],
   ['/climber.mjs', ['climber.mjs', 'text/javascript; charset=utf-8']],
   ['/diver.mjs', ['diver.mjs', 'text/javascript; charset=utf-8']],
@@ -90,6 +93,8 @@ async function loadAsset([file, type], accepts) {
 const emojis = ['👋', '❤️', '😂', '🎉', '😯', '🐾'];
 const token = () => randomBytes(16).toString('base64url');
 const advance = 50;
+/** Children on the farm look after thirsty beds every so many steps. */
+const helpEvery = 40;
 const spawn = [
   { x: 380, y: 323 }, { x: 410, y: 363 }, { x: 376, y: 398 },
   { x: 430, y: 328 }, { x: 453, y: 365 }, { x: 423, y: 406 },
@@ -178,11 +183,13 @@ export function createGameServer({ lotoInterval = 4000, reconnectMs = 60000, bot
     let text;
     for (const socket of waiting) {
       socket.behind = socket.bufferedAmount > backlog;
-      if (!socket.behind) socket.send(text ??= JSON.stringify({ type: 'snapshot', tick: room.tick, time: now, players: roster(room), garden: gardenView(room.garden) }));
+      if (!socket.behind) socket.send(text ??= JSON.stringify({ type: 'snapshot', tick: room.tick, time: now, players: roster(room), garden: gardenView(room.garden, room.players) }));
     }
   };
   const funUpdate = room => broadcast(room, { type: 'fun', ...funView(room.fun) });
   const huntUpdate = room => broadcast(room, { type: 'hunt', ...huntView(room.hunt) });
+  /** Children walk by the clock, so this is only needed when one comes, goes or plays with somebody. */
+  const kidsUpdate = room => broadcast(room, { type: 'kids', kids: kidsView(room.garden) });
   const farmUpdate = room => broadcast(room, { type: 'farm', ...farmView(room) });
   const voicePeers = room => {
     const active = [...room.players.values()].filter(player => player.voice && player.socket);
@@ -272,7 +279,9 @@ export function createGameServer({ lotoInterval = 4000, reconnectMs = 60000, bot
       socket, facing: 1, input: { x: 0, y: 0, sequence: 0, at: 0 }, expires: 0,
       chatAt: 0, emojiAt: 0, prankAt: 0, castAt: 0, gestureUntil: 0, fishCount: 0, objectCount: 0 };
     room.players.set(player.id, player);
+    const family = bringKids(room.garden, player);
     welcome(socket, room, player);
+    if (family) kidsUpdate(room);
     farmUpdate(room);
   }
 
@@ -281,7 +290,7 @@ export function createGameServer({ lotoInterval = 4000, reconnectMs = 60000, bot
     socket.player = player;
     room.dirty = true;
     send(socket, { type: 'welcome', time: Date.now(), share: socket.near ? shared : undefined, room: room.key, session: player.session, id: player.id,
-      account: player.account, wallet: player.wallet, players: roster(room), chat: room.chat, tables: viewFor(room, player), garden: gardenView(room.garden), farm: farmView(room), fun: funView(room.fun), hunt: huntView(room.hunt), beach: beachView(room.beach), peak: peakView(room.peak) });
+      account: player.account, wallet: player.wallet, players: roster(room), chat: room.chat, tables: viewFor(room, player), garden: gardenView(room.garden, room.players), kids: kidsView(room.garden), farm: farmView(room), fun: funView(room.fun), hunt: huntView(room.hunt), beach: beachView(room.beach), peak: peakView(room.peak) });
   }
 
   function leave(room, player, table) {
@@ -368,6 +377,7 @@ export function createGameServer({ lotoInterval = 4000, reconnectMs = 60000, bot
     if (!room.players.size && !room.tables.baucua.game?.bets.size) rooms.delete(room.key);
     room.dirty = true;
     farmUpdate(room);
+    if (takeKids(room.garden, player.id)) kidsUpdate(room);
   }
 
   function tableEvent(socket, room, player, message, now) {
@@ -592,6 +602,16 @@ export function createGameServer({ lotoInterval = 4000, reconnectMs = 60000, bot
         room.dirty = true;
         return;
       }
+      if (message.type === 'kid') {
+        if (isAway(room, player)) return error(socket, 'Ra vườn trước nhé.');
+        if (player.gestureUntil > now) return error(socket, 'Chờ bạn thú thực hiện xong hành động.');
+        const result = kidEvent(room.garden, player, message, now);
+        if (result.problem) return error(socket, result.problem);
+        Object.assign(player, { gestureUntil: now + result.busy, input: { ...player.input, x: 0, y: 0 }, castAt: 0 });
+        room.dirty = true;
+        broadcast(room, { type: 'kid', kid: kidView(result.kid) });
+        return;
+      }
       if (message.type === 'gesture') {
         const target = room.players.get(message.target);
         if (!target?.socket || target === player || typeof message.action !== 'string' ||
@@ -664,6 +684,9 @@ export function createGameServer({ lotoInterval = 4000, reconnectMs = 60000, bot
         } else if (message.mode === 'sellChild') {
           const problem = sellChild(room.garden, player, message.child);
           if (problem) return error(socket, problem);
+          bank.dropKid(message.child);
+          for (const parent of room.players.values()) if (parent !== player) walletUpdate(parent);
+          kidsUpdate(room);
           notice = 'Đã nhận 5 xu Meo Meo.';
         } else if (message.mode === 'sellGoods') {
           const result = sellGoods(player);
@@ -852,7 +875,18 @@ export function createGameServer({ lotoInterval = 4000, reconnectMs = 60000, bot
         if (!dice.game) rooms.delete(room.key);
         continue;
       }
-      room.dirty = updateGarden(room.garden, room.players, now, advance / 1000, token) || room.dirty;
+      room.dirty = updateGarden(room.garden, room.players, now, token) || room.dirty;
+      const { newborn } = room.garden;
+      if (newborn) {
+        room.garden.newborn = null;
+        bank.save();
+        for (const { id } of newborn.parents) { const parent = room.players.get(id); walletUpdate(parent); send(parent.socket, { type: 'notice', message: '👶 Bé ' + newborn.name + ' chào đời! Bé chạy đi chơi rồi, mở bản đồ để tìm nhé.' }); }
+        kidsUpdate(room);
+      }
+      if (!(room.tick % helpEvery) && room.garden.children.size) {
+        const helped = helpOut(room.garden, room.players, now);
+        if (helped.size) { bank.save(); for (const parent of helped) walletUpdate(parent); farmUpdate(room); }
+      }
       snapshot(room, now);
       let changed = false;
       for (const table of Object.values(room.tables)) {

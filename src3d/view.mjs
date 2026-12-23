@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { botAnimals, closeActions, gardenActions, loveHouse, inSea, castSpot, poopDuration, tables, zoneOf } from '../public/world.mjs';
 import { market, wardrobe } from '../public/market.mjs';
+import { plays } from '../public/kids.mjs';
 import { loadLibrary } from './library.mjs';
 import { clock } from './materials.mjs';
 import { Buddy } from './buddy.mjs';
@@ -107,7 +108,7 @@ export async function createView({ canvas, overlay, stage, still }) {
   const actors = new Map(), kids = new Map(), piles = new Map(), shots = new Map(), lines = new Map(), rides = new Map(), pals = new Map(), crafts = new Map(), falls = new Map();
   const point = new THREE.Vector3(), ray = new THREE.Raycaster(), floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   const lens = new THREE.Frustum(), looking = new THREE.Matrix4(), village = new THREE.Box3(new THREE.Vector3(-16, -1, -12), new THREE.Vector3(16, 6, 12));
-  let drawn = [], clubs = 0, sight = reachOf(eye);
+  let drawn = [], offspring = [], clubs = 0, sight = reachOf(eye);
 
   canvas.addEventListener('webglcontextlost', event => { event.preventDefault(); lost = true; });
   canvas.addEventListener('webglcontextrestored', () => { lost = false; });
@@ -408,6 +409,40 @@ export async function createView({ canvas, overlay, stage, still }) {
     pet.root.position.set(x, h - .1 + Math.sin(lean) * .34, z + Math.cos(lean) * .34);
     pet.root.quaternion.setFromEuler(bent.set(-lean, 0, 0));
   }
+  const ballHalf = .24, axle = new THREE.Vector3();
+  /** One child at play. */
+  function nurse(child, delta, now) {
+    const pet = actor(kids, child.id, child.animal, { lite: true, tiny: true }, childScale), { x, z, h } = stand(child), wet = child.act === 'swim' || zone === 'land' && inSea(child), deepDown = zone === 'deep';
+    const act = child.act ? { kind: child.act, time: ['pour', 'dig'].includes(child.act) ? child.since % 1500 : child.since } : wet || deepDown ? { kind: deepDown ? 'dive' : 'swim', time: now, quick: child.speed > .1 } : {};
+    if (child.speed > .02 || child.act === 'tumble') pet.heading = Math.atan2(child.vx, child.vy);
+    else if (child.look) pet.heading = Math.atan2(child.look.x - child.x, child.look.y - child.y);
+    else if (['wave', 'cheer', 'dizzy'].includes(child.act)) pet.heading *= .9;
+    const gear = { pour: 'can', fish: 'rod' }[child.act] ?? '';
+    if (pet.gear !== gear) { pet.gear = gear; pet.hold(gear ? grips[gear](items[gear].clone()) : null); }
+    if (!child.away || deepDown) pet.dress(child.haunt.wear);
+    const height = h + child.high + (wet && !child.high ? -.22 : deepDown ? hover * .8 + Math.sin(now / 560 + x) * .08 : 0);
+    pet.root.visible = true;
+    pet.root.position.set(x, height, z);
+    pet.root.quaternion.identity();
+    pet.update(delta, now, { ...act, speed: wet || deepDown ? 0 : child.speed, mood: child.mood ?? (child.speed ? 'happy' : undefined) });
+    if (child.act === 'tumble') {
+      // Rolls over its middle, not over its feet.
+      const yaw = Math.atan2(child.vx, child.vy), roll = child.roll;
+      pet.turn = pet.heading;
+      pet.root.rotation.set(0, 0, 0);
+      pet.root.quaternion.setFromAxisAngle(axle.set(Math.cos(yaw), 0, -Math.sin(yaw)), roll);
+      pet.root.position.set(x - Math.sin(yaw) * Math.sin(roll) * ballHalf, height + ballHalf - Math.cos(roll) * ballHalf, z - Math.cos(yaw) * Math.sin(roll) * ballHalf);
+    }
+    const beat = (pet.beatAt ?? 0) < now;
+    if (child.play === 'hug' && child.since > 500 && child.since < 2300 && beat) { pet.beatAt = now + (child.since > 1150 && child.since < 1550 ? 60 : 260); effects.hearts(x, height + .75, z); }
+    if (child.play === 'spank') for (const hit of plays.spank.hits) if (child.since > hit && child.since < hit + 200 && pet.hitAt !== hit) { pet.hitAt = hit; effects.burst(x, height + .3, z, ['#ffe27a', '#fff6d5', '#ff9d7a'], 7); }
+    if (child.play !== 'spank') pet.hitAt = undefined;
+    if (child.act === 'tumble' && beat) { pet.beatAt = now + 90; effects.dust(x, z, h); }
+    if (child.act === 'dizzy' && beat) { pet.beatAt = now + 230; effects.burst(x + Math.sin(now / 160) * .2, height + .72, z + Math.cos(now / 160) * .2, ['#ffe27a', '#ffffff'], 1); }
+    if (child.act === 'dig' && beat && !deepDown) { pet.beatAt = now + 420; effects.dust(x, z + .15, h); }
+    if (!wet) contact.add(x, z, .28 / (1 + child.high * .6), h + (zone === 'peak' ? .07 : .02));
+    offspring.push({ child, x, z, height });
+  }
   /** Sled or glider with its rider. */
   function steer(player, pet, { sled, dx, dy, dz, vx, vy }, near) {
     let craft = crafts.get(player.id);
@@ -508,14 +543,13 @@ export async function createView({ canvas, overlay, stage, still }) {
     }
     sweep(actors, alive); sweep(pals, alive); sweep(crafts, new Set(players.flatMap(({ id, trip }) => trip ? [id] : [])));
     const small = new Set();
-    for (const child of frame.children) {
+    offspring = [];
+    // The closest few. The more friends in the picture, the fewer children.
+    const crowd = players.filter(player => close(toX(player.x), stand(player).z, 2)).length, room = Math.max(3, 9 - crowd);
+    const nearby = frame.children.filter(child => zoneOf(child) === zone && close(toX(child.x), stand(child).z, 2)).sort((a, b) => away(a) - away(b)).slice(0, room);
+    for (const child of nearby) {
       small.add(child.id);
-      const pet = actor(kids, child.id, child.animal, { lite: true }, childScale);
-      if (child.speed > .02) pet.heading = Math.atan2(child.vx, child.vy);
-      pet.root.position.set(toX(child.x), 0, toZ(child.y));
-      if (!(pet.root.visible = close(toX(child.x), toZ(child.y), 2))) { pet.turn = pet.heading; continue; }
-      pet.update(delta, now, child.following === null ? { kind: 'think', time: now, speed: child.speed } : { speed: child.speed, mood: child.speed ? 'happy' : undefined });
-      contact.add(toX(child.x), toZ(child.y), .28);
+      nurse(child, delta, now);
     }
     sweep(kids, small);
     vendor.root.visible = dry && close(vendor.root.position.x, vendor.root.position.z, 2);
@@ -602,6 +636,8 @@ export async function createView({ canvas, overlay, stage, still }) {
       if (mark) labels.mark(player.id, spot, mark, talking);
     }
     if (identity) {
+      const self = drawn.find(({ player }) => player.id === identity);
+      if (self) for (const { child, x, z, height } of offspring) if (Math.hypot(x - self.x, z - self.z) < (child.play ? 9 : 4.6)) mark3d('kid' + child.id, project(x, height + 1.02, z), child.text);
       if (zone === 'land') for (const [kind, entry] of Object.entries(tables)) mark3d(kind, project(toX(entry.x), 1.62, toZ(entry.y)), entry.label);
       const own = drawn.find(({ player }) => player.id === identity)?.player;
       if (own && zone === 'land') for (const beast of creatures.list) if (beast.root.visible && Math.hypot(beast.x - own.x, beast.y - own.y) < (own.bow ? 420 : 190)) mark3d(beast.id, project(toX(beast.x), beasts[beast.kind].tall + .3, toZ(beast.y)), beasts[beast.kind].label + (frame.hunt.left(beast) && ' ' + frame.hunt.left(beast)));

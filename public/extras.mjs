@@ -1,6 +1,7 @@
 import { bikes, inviteReach } from './bikes.mjs';
 import { createClimber } from './climber.mjs';
 import { createDiver } from './diver.mjs';
+import { createNursery } from './nursery.mjs';
 import { createBeachgoer } from './beachgoer.mjs';
 import { createFair } from './fair.mjs';
 import { createHunter } from './hunter.mjs';
@@ -150,6 +151,7 @@ export function createExtras({ element, node, button, send, toast, sound, startT
   const beach = createBeachgoer({ send, toast, sound, show, stopMovement, state });
   const diver = createDiver({ node, send, toast, sound, show, stopMovement, state });
   const climber = createClimber({ node, send, sound, show, stopMovement, openScope, state });
+  const nursery = createNursery({ node, button, send, sound, show, stopMovement, startTrip, toast, state });
   const fair = createFair({ send, toast, sound, tell, play, state });
   let drawnAt = 0;
   const hunter = createHunter({ button, send, toast, sound, show, tell, stopMovement, state });
@@ -166,7 +168,8 @@ export function createExtras({ element, node, button, send, toast, sound, startT
     get armed() { return hunter.armed; },
     get hunt() { return hunter.world; },
     trail: hunter.trail,
-    sync(welcome) { fun = welcome.fun; hunter.sync(welcome.hunt); beach.sync(welcome.beach); climber.sync(welcome.peak); },
+    sync(welcome) { fun = welcome.fun; hunter.sync(welcome.hunt); beach.sync(welcome.beach); climber.sync(welcome.peak); nursery.sync(welcome.kids); },
+    nursery,
     get peak() { return climber.world; },
     get beach() { return beach.world; },
     ball: beach.ball,
@@ -216,7 +219,7 @@ export function createExtras({ element, node, button, send, toast, sound, startT
         return true;
       }
       if (event.type === 'bolt') { sound.play('zoom'); return true; }
-      return fair.receive(event) || hunter.receive(event) || beach.receive(event) || diver.receive(event) || climber.receive(event);
+      return fair.receive(event) || hunter.receive(event) || beach.receive(event) || diver.receive(event) || climber.receive(event) || nursery.receive(event);
     },
     /** Rows of the bicycle tab in the shop. */
     bikeRows() {
@@ -247,6 +250,7 @@ export function createExtras({ element, node, button, send, toast, sound, startT
       beach.look(time, active);
       diver.look(time, active && !own?.fun);
       const board = climber.look(time, active && !own?.fun);
+      nursery.look(time, active && !own?.fun);
       travelled(state.self);
       if (!hunting) {
         if (!kind || !fun) board ? tell(board.title, board.text, []) : tell('', '', []);
@@ -266,6 +270,6 @@ export function createExtras({ element, node, button, send, toast, sound, startT
       toggleRide();
       return true;
     },
-    reset() { banner.hidden = true; panel.hidden = sight.hidden = true; fun = null; flights = []; fair.reset(); hunter.reset(); beach.reset(); diver.reset(); climber.reset(); zone = undefined; aim.on = false; aim.pointer = null; for (const control of slots.values()) control.hidden = true; },
+    reset() { banner.hidden = true; panel.hidden = sight.hidden = true; fun = null; flights = []; fair.reset(); hunter.reset(); beach.reset(); diver.reset(); climber.reset(); nursery.reset(); zone = undefined; aim.on = false; aim.pointer = null; for (const control of slots.values()) control.hidden = true; },
   };
 }

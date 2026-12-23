@@ -92,7 +92,7 @@ const worn = ['hat', 'eyes', 'top', 'pants', 'shoes', 'back'];
 
 /** One animated animal. The caller sets `position`, `heading` and passes the current act to update(). */
 export class Pet {
-  constructor(library, animal, { lite = false, seed = Math.random() * 100 } = {}) {
+  constructor(library, animal, { lite = false, tiny = false, seed = Math.random() * 100 } = {}) {
     const spec = library.pets[animal] ?? library.pets.corgi;
     this.library = library;
     this.animal = library.pets[animal] ? animal : 'corgi';
@@ -115,8 +115,11 @@ export class Pet {
     this.skeleton = new THREE.Skeleton(list);
     this.coat = cached('coat-' + this.animal, () => toon({ paint: coatPaint(spec), rim: .3 }));
     this.skin = this.wear(this.animal + (lite ? '-lite' : ''), this.coat);
-    this.shade();
+    // The little ones only have the soft spot under their feet. That halves what they cost.
+    this.tiny = tiny;
+    if (!tiny) this.shade();
     this.scarf = this.pin('chest', neckwear(spec), plain());
+    this.scarf.castShadow = !tiny;
     this.faces = {};
     for (const mood of library.moods) {
       const face = this.pin('head', library.geometry[this.animal + '-' + mood], faceMaterial());
@@ -208,7 +211,7 @@ export class Pet {
     mesh.frustumCulled = false;
     // Only what changes the outline of the animal throws a shadow. Such pieces come first.
     const outline = pieces.filter(piece => piece.outline).reduce((sum, { shape }) => sum + (shape.index ?? shape.attributes.position).count, 0);
-    mesh.castShadow = outline > 0;
+    mesh.castShadow = outline > 0 && !this.tiny;
     mesh.onBeforeShadow = () => geometry.setDrawRange(0, outline);
     mesh.onBeforeRender = () => geometry.setDrawRange(0, Infinity);
     mesh.customDepthMaterial = shadows.boned;
@@ -495,6 +498,49 @@ const acts = {
   },
   haul({ target }) {
     target.armR[2] = .15; target.hips[2] += -.07;
+  },
+  /** A little one in the arms, and a kiss halfway. */
+  cuddle(out, time) {
+    const { target } = out, kiss = smooth((time - 1050) / 200) * (1 - smooth((time - 1500) / 220));
+    target.armR = [-1.4, 0, -.42]; target.armL = [-1.4, 0, .42]; target.hips[0] = -.05 + kiss * .2; target.head[0] = .12 + kiss * .32; target.head[2] = Math.sin(time / 260) * .12 * (1 - kiss);
+    out.mood = kiss > .4 ? 'happy' : 'love'; out.squash = 1 + Math.sin(time / 190) * .02;
+  },
+  cuddled(out, time) {
+    const { target } = out;
+    target.armR = [-1.7, 0, -.3]; target.armL = [-1.7, 0, .3]; target.legL[0] = -.5 + Math.sin(time / 130) * .3; target.legR[0] = -.5 - Math.sin(time / 130) * .3;
+    target.head[2] = -.16 + Math.sin(time / 260) * .1; out.mood = 'love';
+  },
+  /** Two quick pats with the flat paw, like a cartoon. */
+  smack(out, time) {
+    const swing = smooth(Math.max(...[330, 760].map(at => 1 - Math.abs(time - at) / 190)));
+    out.target.hips[0] = .34; out.target.hips[1] = .3 - swing * .55; out.target.armR = [-.35 - swing * .95, 0, .75 - swing * 1.15]; out.target.armL = [-.2, 0, -.3];
+    out.mood = 'happy'; out.rate = 36;
+  },
+  spanked(out, time) {
+    const { target } = out, hop = Math.max(...[330, 760].map(at => time > at && time < at + 330 ? Math.sin((time - at) / 330 * Math.PI) : 0)), rub = smooth((time - 1100) / 200);
+    out.lift = hop * .3; out.squash = 1 + hop * .12; target.hips[0] = .42 * (1 - rub) - .06; target.head[0] = -.3;
+    target.armL = [.55 + rub * .35, 0, -.35 - hop]; target.armR = [.55 + rub * .35, 0, .35 + hop]; target.hips[1] = rub * Math.sin(time / 70) * .22;
+    out.mood = time < 1500 ? 'wow' : 'happy'; out.rate = 34;
+  },
+  kick(out, time) {
+    const back = smooth(time / 170), go = smooth((time - 190) / 110), rest = 1 - smooth((time - 480) / 260);
+    out.target.legR[0] = (back * .8 - go * 2.1) * rest; out.target.hips[0] = (-.16 * back + -.12 * go) * rest; out.target.armL = [-.5 * back * rest, 0, -.9 * back * rest]; out.target.armR = [.4 * go * rest, 0, .9 * back * rest];
+    out.lift = Math.sin(Math.min(1, go) * Math.PI) * .05; out.mood = 'happy'; out.rate = 40;
+  },
+  /** Curled up like a ball. The view does the rolling. */
+  tumble(out) {
+    const { target } = out;
+    target.legL[0] = target.legR[0] = -1.75; target.armL = [-1.5, 0, .5]; target.armR = [-1.5, 0, -.5]; target.head[0] = .5; target.hips[0] = .3; out.squash = .9; out.mood = 'wow'; out.rate = 40;
+  },
+  dizzy(out, time) {
+    const { target } = out;
+    target.legL = [-1.35, 0, -.2]; target.legR = [-1.35, 0, .2]; target.armL[2] = -.5; target.armR[2] = .5; target.head[2] = Math.sin(time / 110) * .34; target.head[0] = Math.cos(time / 110) * .16; out.lift = -.14;
+    out.mood = time < 650 ? 'dizzy' : 'happy';
+  },
+  /** On tiptoe for something high up. */
+  reach(out, time) {
+    const up = Math.abs(Math.sin(time / 420));
+    out.target.armL = [-2.5 - up * .4, 0, .2]; out.target.armR = [-2.5 - up * .4, 0, -.2]; out.target.head[0] = -.32; out.lift = up * .16; out.squash = 1 + up * .07; out.mood = 'happy';
   },
   hug(out, time) {
     const { target } = out;

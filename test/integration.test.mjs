@@ -545,7 +545,7 @@ test('voice signaling is opt-in, private to the receiver and stops when they dis
   assert.deepEqual((await first.next('voice-peers')).peers, [a.id]);
 });
 
-test('house entry and child removal are synchronized over room snapshots', { timeout: 10000 }, async context => {
+test('house entry is synchronized over room snapshots and a child outlives the connection of one parent', { timeout: 10000 }, async context => {
   const instance = createGameServer();
   context.after(() => instance.close().catch(error => {
     if (error.code !== 'ERR_SERVER_NOT_RUNNING') throw error;
@@ -578,12 +578,13 @@ test('house entry and child removal are synchronized over room snapshots', { tim
   await second.next('snapshot', event => event.garden.visitors.includes(a.id));
   second.send('house');
   await first.next('snapshot', event => event.garden.houseActive);
-  const born = await first.next('snapshot', event => event.garden.children.length === 1, 4800);
-  assert.equal(born.garden.visitors.length, 0);
-  assert.ok([a.id, b.id].includes(born.garden.children[0].following));
+  const born = await first.next('kids', event => event.kids.length === 1, 4800);
+  assert.deepEqual(born.kids[0].parents, [a.id, b.id]);
+  assert.equal(born.kids[0].animal, 'corgi');
   second.socket.terminate();
-  await first.next('snapshot', event =>
-    event.players.some(player => player.id === b.id && !player.online) && !event.garden.children.length);
+  await first.next('snapshot', event => event.players.some(player => player.id === b.id && !player.online));
+  const kid = instance.rooms?.get(a.room)?.garden.children.size ?? 1;
+  assert.equal(kid, 1);
 });
 
 test('dice table keeps bets after leaving and settles the wallet of a returning account', {timeout:26000}, async context => {

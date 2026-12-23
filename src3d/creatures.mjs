@@ -33,7 +33,7 @@ export function createCreatures(library, scene) {
       [new THREE.SphereGeometry(1, 10, 6).scale(size * 1.1, size * .65, size * .5).translate(s * wide, low, front), '#ff9d94']])), paint);
     head.add(face);
     const [side, top, ahead, behind] = rig.legs;
-    const legs = (kind === 'monkey' ? [[1, ahead], [-1, ahead]] : [[1, ahead], [-1, ahead], [1, behind], [-1, behind]]).map(([s, z]) => { const leg = mesh('leg', root); leg.position.set(s * side, top, z); return leg; });
+    const legs = (kind === 'monkey' ? [[1, ahead], [-1, ahead]] : [[1, ahead], [-1, ahead], [1, behind], [-1, behind]]).map(([s, z]) => { const leg = mesh('leg', root); leg.position.set(s * side, top, z); leg.castShadow = top > .3; return leg; });
     root.scale.setScalar({ elephant: 1.12, giraffe: 1.05, bear: 1.08, turtle: 1.1 }[kind] ?? 1);
     root.visible = false;
     scene.add(root);

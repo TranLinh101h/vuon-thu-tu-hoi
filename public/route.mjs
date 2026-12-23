@@ -27,7 +27,8 @@ function createHeap() {
 }
 
 // Walkable grid anchored to the actual player position, using the same terrain limits as manual movement.
-export function walkRoute(origin, destination, reach) {
+// hurry: above 1 the search heads straight for the goal. Much quicker, and the way is only a little longer.
+export function walkRoute(origin, destination, reach, hurry = 1) {
   const step = 16, goal = Math.max(8, reach - 16);
   const left = point => Math.max(0, Math.hypot(point.x - destination.x, point.y - destination.y) - goal);
   const queue = createHeap(), best = new Map([['0,0', 0]]), done = new Set();
@@ -49,7 +50,7 @@ export function walkRoute(origin, destination, reach) {
       const reached = slide(point, x - point.x, y - point.y);
       if (Math.hypot(x - reached.x, y - reached.y) > .01) continue;
       best.set(key, walked);
-      queue.push({ i, j, x, y, walked, cost: walked + left({ x, y }), parent: point });
+      queue.push({ i, j, x, y, walked, cost: walked + left({ x, y }) * hurry, parent: point });
     }
   }
   return null;

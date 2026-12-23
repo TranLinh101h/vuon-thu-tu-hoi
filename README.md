@@ -90,7 +90,7 @@ Bản đồ vách, mấu bám và đường trượt nằm trong `public/peak.mj
 
 ### Giới hạn để game không lag
 
-`npm run measure` dựng từng khu với sáu nhân vật mặc đủ đồ rồi in số lượt vẽ và số tam giác. `test/smooth.test.mjs` báo lỗi nếu có khu vượt 170 lượt vẽ hoặc 360 nghìn tam giác, hoặc nếu lần tải đầu quá nặng. Các giới hạn nằm trong `scripts/areas.mjs`.
+`npm run measure` dựng từng khu với sáu nhân vật mặc đủ đồ (tám khu có thêm sáu bé) rồi in số lượt vẽ và số tam giác. `test/smooth.test.mjs` báo lỗi nếu có khu vượt 170 lượt vẽ hoặc 360 nghìn tam giác, hoặc nếu lần tải đầu quá nặng. Các giới hạn nằm trong `scripts/areas.mjs`.
 
 Muốn đo trên máy thật: ⚙ → Trong vườn → Độ mượt, chơi một lúc rồi bấm **Chép số đo**.
 
@@ -120,12 +120,21 @@ Nếu tải gói ZIP, giải nén và chạy hai lệnh npm bên trong thư mụ
 - Bấm hoặc chạm một bạn thú để mở ba hành động: **Chọi cứt**, **Thả hoa**, **Chọi dép lào**. Mỗi hành động có hiệu ứng riêng trên nhân vật nhận.
 - Khi lại gần người chơi ngoài vườn, bấm nhân vật để dùng **Ôm** hoặc **Đánh**. Ôm làm hai nhân vật xoay cùng nhau và hiện trái tim. Đánh dùng gậy hoạt hình gõ ba lần, người kia giật mình theo từng nhịp.
 - Chọn **Nói trực tiếp** để vào chat giọng nói WebRTC với những người đã bật mic trong cùng phòng. Cần quyền mic và trang HTTPS hoặc localhost. Bấm **Tắt mic** để rời kênh. Nếu trình duyệt chặn phát âm thanh tự động, chạm **Bật loa**.
-- Đi đến cửa **Nhà tình yêu**, bấm nút hoặc nhấn E. Khi hai người cùng vào, nhà hiện trái tim trong 3 giây rồi cả hai bước ra cùng một bé con. Bé đi theo người gần hơn trong hai người đó và biến mất khi một trong hai mất kết nối. Mỗi cặp có tối đa 10 bé. Bé đầu đàn đi theo người gần hơn trong cặp, các bé sau đi nối đuôi. Các bé chờ ngoài cửa khi cha hoặc mẹ vào nhà. Người chơi và các bé có thể đi xuyên qua nhau khi gặp trên đường. Bé mới giống người vào trước trong lượt đó. Khi đã đủ 10 bé, hai người vẫn có thể vào nhà.
-- Nút **Đi ỉa** ở góc phải tạo hoạt ảnh tại chỗ. Đống phân xuất hiện sau hoạt ảnh và tồn tại 15 giây.
+- Đi đến cửa **Nhà tình yêu**, bấm nút hoặc nhấn E. Khi hai người cùng vào, nhà hiện trái tim trong 3 giây rồi cả hai bước ra cùng một bé con. Bé có tên riêng, giống người vào trước trong lượt đó và không bao giờ lớn. Mỗi cặp có tối đa 10 bé; khi đã đủ, hai người vẫn có thể vào nhà. Xem mục **Các bé** bên dưới.
+- Nút **Đi ỉa** (góc phải trên máy tính, góc trái phía trên ở điện thoại) tạo hoạt ảnh tại chỗ. Đống phân xuất hiện sau hoạt ảnh và tồn tại 15 giây.
 - Hồ sơ mới nhận **15 xu Meo Meo**. Lô tô thu theo số vé thực mua. Xì dách và Tiến lên chỉ cộng/trừ vào kết quả cuối ván. Khi chơi bài, ví giữ đủ số xu có thể thua: Tiến lên 5 xu, Xì dách 10 xu mỗi dân và nhà cái 10 xu cho mỗi tụ đối diện. Bầu cua trừ đúng tiền đặt ở từng cửa. Ván bị hủy hoàn tiền vé và giải phóng xu đang giữ.
-- Bảng giá thu mua theo xu mỗi con gồm cá rô 3, cá trê 4, cá chép 5, cá diếc 5, cá lóc 7, cá sặc 8, cá bống 10 và cá koi 15. Cá biển gồm cá nục 3, cá thu 5, mực 7 và cá ngựa 13. Cha hoặc mẹ có thể đến quầy, chọn một bé để gửi và nhận **5 xu**. Bé rời đàn sau khi giao.
+- Bảng giá thu mua theo xu mỗi con gồm cá rô 3, cá trê 4, cá chép 5, cá diếc 5, cá lóc 7, cá sặc 8, cá bống 10 và cá koi 15. Cá biển gồm cá nục 3, cá thu 5, mực 7 và cá ngựa 13. Cha hoặc mẹ có thể đến quầy, chọn một bé để gửi và nhận **5 xu**. Bé đó rời khỏi hồ sơ của cả hai người.
 - Mở **Phòng thay đồ**, chọn mũ/nón, đồ đeo mặt, áo, quần, giày, đồ đeo lưng hoặc bạn nhỏ đi theo (94 món, một số chỉ nhận được khi chơi). Đổi được màu, mặc cả bộ và lưu 3 kiểu phối riêng. Chạm món đồ để xem thử. Bấm **Mua** để trả xu và mặc ngay. Có thể cởi hoặc mặc lại đồ đã mua miễn phí.
 - Hồ sơ lưu ví, món cầm tay, xô cá và tủ đồ trên máy chạy game trong `data/accounts.json`. Phòng và ván hiện tại dùng bộ nhớ. Mã hồ sơ được ghi nhớ theo địa chỉ web trong trình duyệt. Dùng **Mã hồ sơ** khi muốn chuyển máy hoặc khi địa chỉ ngrok đổi. Giữ mã riêng như mật khẩu. Khi chuyển server, cần mang theo tệp tài khoản riêng của mình.
+
+## Các bé
+
+- Vừa chào đời là bé tự đi chơi. Cứ khoảng 5 phút bé lại đổi chỗ, luân phiên đủ 13 nơi: trồng cây ở Nông trại, câu cá bờ hồ, đuổi bướm trong Vườn nhà, nhặt quả thông, tìm măng, hái nấm, tung lá phong, chơi với voi, xem vòng quay, nghịch cát, tắm biển, lặn ngắm san hô và nghịch tuyết trên Đỉnh núi. Tới nơi nào bé đội mũ, mang đồ hợp nơi đó.
+- Bé ở Nông trại giúp thật: tưới luống khô và bắt sâu cho ba hoặc mẹ.
+- Lại gần một bé (bé của ai cũng được) sẽ hiện ba nút: **🤗 Ôm hôn**, **✋ Đánh mông** và **🦶 Đá**. Bị đá thì bé lăn tròn một đoạn, chóng mặt, rồi cười và chạy đi chơi tiếp.
+- Mở bản đồ lớn, mục **👶 Các bé nhà mình** cho biết từng bé đang ở đâu. Chạm tên để đi tới. Bé đang ở dưới biển hoặc trên núi thì cần xuống biển hoặc lên núi trước.
+- Các bé được lưu trong hồ sơ của cả ba lẫn mẹ. Bé có mặt trong phòng khi ít nhất một người đang giữ chỗ ở đó. Mỗi phòng hiện tối đa 60 bé.
+- Vị trí của bé được tính từ ngày sinh và đồng hồ (`public/kids.mjs`), máy chủ và người chơi tự tính ra cùng một chỗ nên nhiều bé cũng không tốn thêm mạng. Phần lưu và ba hành động nằm ở `family.mjs`.
 
 ## Mời bạn ở ngoài mạng
 

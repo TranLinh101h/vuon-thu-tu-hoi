@@ -201,7 +201,7 @@ body { background:#f1ecda; }
 #map-panel { width:min(980px,96vw); max-height:96dvh; overflow:auto; }
 #map-panel .muted { margin:4px 0 8px; font-size:.82rem; }
 #map-canvas { display:block; width:auto; height:auto; max-width:100%; max-height:calc(100dvh - 236px); margin:0 auto; border-radius:16px; border:4px solid #d8b67c; cursor:pointer; }
-#map-places { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; justify-content:center; }
+#map-places, .family .places { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; justify-content:center; }
 #seed-panel { width:min(680px,95vw); max-height:94dvh; overflow:auto; }
 .seed-kind { display:block; margin-top:10px; }
 .farm-tools,#farm-tools { display:flex; flex-wrap:wrap; gap:8px; }
@@ -233,6 +233,9 @@ body { background:#f1ecda; }
 .preview-item small { font-size:10.5px; font-weight:500; line-height:1.25; color:#7a6b50; } .closet-row .prize { white-space:normal; font-size:11px; line-height:1.2; }
 .look-buttons { display:flex; gap:4px; }
 .context-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:6px; }
+/* Many buttons at once go up in rows, never over the stick. */
+@media (max-width:950px) { .context-actions { max-width:calc(100vw - 172px); } }
+@media (orientation:portrait) and (max-width:760px) { #poop-action { left:12px; right:auto; top:98px; bottom:auto; } .context-actions .button { padding-inline:12px; } }
 @media (max-width:760px) { .minimap { width:112px; border-width:3px; border-radius:15px; } }
 @media (orientation:landscape) and (max-height:550px) {
   .in-room .header-actions #sound { width:34px; height:34px; font-size:1rem; }
@@ -292,3 +295,10 @@ body { background:#f1ecda; }
 @media (orientation:landscape) and (max-height:550px) { .fun-panel { top:44px; padding:4px 12px 5px; border-width:2px; max-width:46vw; } .fun-panel span { font-size:.74rem; } .fun-tools .button { min-height:32px; padding:2px 10px; font-size:.78rem; } }
 #smoothness { flex:1 0 100%; } #smoothness p { margin:4px 0; }
 @media (orientation:portrait) and (max-width:760px) { .air { left:12px; top:98px; transform:none; max-width:calc(100% - 210px); } .air small { white-space:normal; } }
+.family { flex:none; width:100%; text-align:center; padding:4px; border-radius:14px; background:#ffeef4; } .family summary { cursor:pointer; font-weight:700; padding:6px; } .family .places { margin:4px 0; flex-flow:row wrap; }
+/* A narrow phone held upright: the sign makes room, so that chat, sound and settings stay on the screen. */
+@media (orientation:portrait) and (max-width:520px) {
+  .in-room .brand { display:none; } .in-room .header-actions { width:100%; } .in-room #connection { margin-right:auto; }
+  .in-room .header-actions .button,.in-room #connection { min-height:38px; padding:6px 11px; font-size:.84rem; }
+  .in-room .header-actions :is(#drawer,#sound,#room-menu) { width:40px; height:40px; padding:0; }
+}

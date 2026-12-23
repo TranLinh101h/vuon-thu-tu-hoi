@@ -1,5 +1,6 @@
 import { crops, sow } from '../public/farm.mjs';
 import { gate, launch, rideAt, slopes } from '../public/peak.mjs';
+import { haunts } from '../public/kids.mjs';
 import { sets, wardrobe } from '../public/market.mjs';
 import { animals } from '../public/world.mjs';
 import { openStage, quietFrame } from './stage.mjs';
@@ -19,19 +20,21 @@ const harvest = time => ({ taken: {}, fields: animals.map((_, field) => ({ id: f
 /** Every glider that can be in the air at once. */
 const gliders = time => friends(launch.x, launch.y).map((friend, i) => { const trip = { kind: 'glide', at: time - 6900 - i * 700 }, { x, y, vx, vy } = rideAt(trip, time); return { ...friend, x, y, vx, vy, trip }; });
 const wall = slopes[1];
+/** Children around their parents, more than a family usually has in one place. */
+const kids = (x, y, haunt) => animals.map((animal, i) => ({ id: 'kid' + i, animal, name: animal, parents: ['me'], text: animal, haunt: haunts[haunt], x: x + i % 3 * 45 - 50, y: y + 70 + (i > 2 ? 40 : 0), vx: 0, vy: 0, speed: 0, high: 0, since: 0, act: haunts[haunt].acts[0] }));
 
 /** name: what the players and the rest of the frame look like. */
 export const areas = {
-  'Vườn nhà': () => ({ players: friends(450, 280) }),
+  'Vườn nhà': () => ({ children: kids(450, 280, 'village'), players: friends(450, 280) }),
   'Nông trại': () => ({ players: friends(480, 850) }),
-  'Nông trại đầy cây': ({ time }) => ({ players: friends(480, 850), farm: harvest(time) }),
+  'Nông trại đầy cây': ({ time }) => ({ children: kids(480, 850, 'farm'), players: friends(480, 850), farm: harvest(time) }),
   'Vườn cây đầy quả': ({ time }) => ({ players: friends(980, 860), farm: harvest(time) }),
-  'Rừng Thông': () => ({ players: friends(520, -470) }),
-  'Đồng Voi': () => ({ players: friends(1520, 960) }),
-  'Khu vui chơi': () => ({ players: friends(2250, 290) }),
-  'Bãi biển': () => ({ players: friends(640, 1560) }),
+  'Rừng Thông': () => ({ children: kids(520, -470, 'pine'), players: friends(520, -470) }),
+  'Đồng Voi': () => ({ children: kids(1520, 960, 'savanna'), players: friends(1520, 960) }),
+  'Khu vui chơi': () => ({ children: kids(2250, 290, 'park'), players: friends(2250, 290) }),
+  'Bãi biển': () => ({ children: kids(640, 1560, 'beach'), players: friends(640, 1560) }),
   'Đảo dừa': () => ({ players: friends(1240, 2110) }),
-  'Rạn san hô': () => ({ players: friends(200, 8230) }),
+  'Rạn san hô': () => ({ children: kids(200, 8230, 'reef'), players: friends(200, 8230) }),
   'Rừng tảo bẹ': () => ({ players: friends(1640, 8330) }),
   'Xác tàu đắm': () => ({ players: friends(2640, 8330) }),
   'Cổng núi': () => ({ players: friends(gate.x, gate.y + 60) }),
@@ -39,7 +42,7 @@ export const areas = {
   'Suối nước nóng': () => ({ players: friends(610, -6330) }),
   'Vách đá': () => ({ players: friends((wall.wall[0] + wall.wall[1]) / 2, (wall.from + wall.to) / 2), peak: { ropes: slopes.map((slope, i) => ({ id: 'p' + (i + 1), slope: i, x: slope.wall[0] + 140 })), flag: null, scores: [] } }),
   'Hang pha lê': () => ({ players: friends(960, -7240) }),
-  'Đỉnh núi': () => ({ players: friends(530, -7960), peak: { ropes: [], flag: { id: 'me', name: 'corgi' }, scores: [] } }),
+  'Đỉnh núi': () => ({ children: kids(530, -7960, 'summit'), players: friends(530, -7960), peak: { ropes: [], flag: { id: 'me', name: 'corgi' }, scores: [] } }),
   'Dù bay về làng': ({ time }) => ({ players: gliders(time) }),
 };
 

@@ -21,6 +21,7 @@ function complete(wallet) {
   wallet.orders ??= { day: 0, done: [] };
   wallet.dyes ??= {};
   wallet.looks ??= [];
+  wallet.kids ??= [];
   return wallet;
 }
 const fresh = () => ({ coins: 15, owned: [], outfit: {}, hand: null, bucket: [], escrow: 0 });
@@ -39,7 +40,10 @@ export function accounts(file) {
     account.locked = 0;
     account.escrow = 0;
   }
-  return { save, has: key => typeof key === 'string' && Object.hasOwn(records,key), get(key) {
+  return { save,
+    /** A child that left its family leaves both profiles. */
+    dropKid(id) { for (const wallet of Object.values(records)) if (wallet.kids?.some(kid => kid.id === id)) wallet.kids = wallet.kids.filter(kid => kid.id !== id); },
+    has: key => typeof key === 'string' && Object.hasOwn(records,key), get(key) {
     if (typeof key === 'string' && Object.hasOwn(records, key)) return { key, wallet: complete(records[key]) };
     key = randomBytes(24).toString('base64url');
     records[key] = complete(fresh());

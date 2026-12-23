@@ -169,7 +169,7 @@ export function drawMini(canvas, state) {
     ctx.stroke(); ctx.setLineDash([]);
   }
   const size = w / 11, edge = size * .72;
-  const marks = [...places.filter(({ id }) => id !== 'farm'), ...spots, ...(state.field ? [{ icon: '🌾', ...state.field }] : [])];
+  const marks = [...places.filter(({ id }) => id !== 'farm'), ...spots, ...(state.kids ?? []), ...(state.field ? [{ icon: '🌾', ...state.field }] : [])];
   if (zone === 'land' && (Math.abs(state.x - regions.village.x) > 560 || Math.abs(state.y - regions.village.y) > 400)) marks.push({ icon: '🏡', ...regions.village });
   for (const mark of marks) {
     const x = px(mark.x), y = py(mark.y), cx = Math.max(edge, Math.min(w - edge, x)), cy = Math.max(edge, Math.min(h - edge, y)), out = Math.hypot(cx - x, cy - y) > 1;
@@ -206,6 +206,7 @@ export function drawWhole(canvas, state) {
   };
   for (const { x, y, icon } of spots) plate(icon, px(x), py(y), w / 58, '#fffbe9ee', '#54412f');
   for (const { x, y, icon, label } of zone === 'land' ? [...marks, { ...regions.village, y: 60 }] : marks) plate(zone === 'peak' ? icon : icon + ' ' + label, px(x), py(y), w / (zone === 'peak' ? 30 : 52), '#fffbe9ee', '#54412f');
+  for (const { x, y, icon } of state.kids ?? []) plate(icon, px(x), py(y), w / (zone === 'peak' ? 34 : 56), '#ffd9e8ee', '#54412f');
   if (state.field) plate('⭐ Vườn của bạn', px(state.field.x), py(state.field.y), w / 62, '#ffd75eee', '#5b4317');
   for (const { x, y, name } of state.others) { person(ctx, px(x), py(y), w / (zone === 'peak' ? 60 : 110)); plate(name, px(x), py(y) - w / (zone === 'peak' ? 24 : 42), w / (zone === 'peak' ? 38 : 72), '#4a90e2ee', '#ffffff'); }
   person(ctx, px(state.x), py(state.y), w / (zone === 'peak' ? 44 : 80), true, state.heading);

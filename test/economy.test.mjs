@@ -104,7 +104,7 @@ test('the fishing pier has a walkable route to the market', () => {
 
 test('only a parent at the counter can trade a child and the family is paid exactly once', () => {
   const garden=createGarden();
-  garden.children.set('baby',{parents:['a','b']});
+  garden.children.set('baby',{parents:[{id:'a'},{id:'b'}]});
   const wallet={coins:15};
   assert.ok(sellChild(garden,{x:0,y:0,id:'a',wallet},'baby'));
   assert.ok(sellChild(garden,{...market,id:'visitor',wallet},'baby'));

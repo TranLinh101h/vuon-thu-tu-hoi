@@ -10,7 +10,6 @@ const heartland = { left: -1100, right: 2000, top: -800, bottom: 1400 };
 /** Openings in the village fence. `at` runs along the side. */
 export const gates = { left: 348, right: 350, top: 680, bottom: 590 };
 const gateHalf = 38, fence = 28;
-export const childRadius = 9;
 export const speed = 145;
 export const animals = ['corgi', 'cat', 'rabbit', 'panda', 'duck', 'fox'];
 export const roomCapacity = 6;

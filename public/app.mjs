@@ -37,14 +37,13 @@ const speech = new Map();
 const impacts = new Map();
 const projectiles = [];
 const closeGestures = new Map();
-const childSprites = new Map();
 let marketThrowUntil = 0;
 const poopEffects = new Map();
 /** Short body movements for farm work: id → { kind, x, y, started }. */
 const works = new Map();
 let farm = { fields: [], taken: {} };
 let bedInReach, findInReach, beastInReach, sowing, region = 'village';
-let garden = { visitors: [], houseActive: false, children: [], piles: [] };
+let garden = { visitors: [], houseActive: false, piles: [] };
 let voice;
 let voiceUiGeneration = 0;
 const gestureButtons = [];
@@ -317,7 +316,6 @@ function reset(message, clearRoom = false) {
 
   actorState = '';
   sprites.clear();
-  childSprites.clear();
   timeline.clear();
   view?.clear();
   extras.reset();
@@ -328,7 +326,7 @@ function reset(message, clearRoom = false) {
   projectiles.length = 0;
   closeGestures.clear();
   poopEffects.clear();
-  garden = { visitors: [], houseActive: false, children: [], piles: [] };
+  garden = { visitors: [], houseActive: false, piles: [] };
   element('poop-action').hidden = true;
   closeTarget();
   closeTableTools();
@@ -398,7 +396,7 @@ function receive(event) {
       element('messages').replaceChildren();
       element('poop-action').hidden = false;
       timeline.observe(event.time, performance.now());
-      if (event.garden) updateGardenView(event.garden, event.time);
+      if (event.garden) garden = event.garden;
       if (event.farm) farm = event.farm;
       extras.sync(event);
       element('minimap').hidden = false;
@@ -423,7 +421,7 @@ function receive(event) {
     }
     case 'snapshot':
       timeline.observe(event.time, performance.now());
-      if (event.garden) updateGardenView(event.garden, event.time);
+      if (event.garden) garden = event.garden;
       updateRoster(event.players, event.time);
       break;
     case 'voice-peers':
@@ -517,16 +515,6 @@ function showEmoji(event) {
 const playerName = id => roster.find(player => player.id === id)?.name ||
   Object.values(tableState).map(table => table.bots?.[id] ?? table.game?.botNames?.[id]).find(Boolean) ||
   'Người chơi';
-
-function updateGardenView(next, time) {
-  const ids = new Set(next.children.map(child => child.id));
-  for (const id of childSprites.keys()) if (!ids.has(id)) childSprites.delete(id);
-  for (const child of next.children) {
-    if (childSprites.has(child.id)) childSprites.get(child.id).add(child, time);
-    else childSprites.set(child.id, createTrack(child, time));
-  }
-  garden = next;
-}
 
 function updateRoster(players, time) {
   roster = players;
@@ -1408,7 +1396,7 @@ const extras = createExtras({ element, node, button, send, toast, sound, startTr
 let heading = 0, mapDrawnAt = 0;
 const mapState = () => {
   const field = ownField();
-  return { x: self.x, y: self.y, heading, others: drawnPlayers.filter(player => player.id !== identity && player.online && zoneOf(player) === zoneOf(self)), field: field === undefined || zoneOf(self) !== 'land' ? null : fields[field], path: route?.path };
+  return { x: self.x, y: self.y, heading, kids: extras.nursery.around(zoneOf(self), glyphs), others: drawnPlayers.filter(player => player.id !== identity && player.online && zoneOf(player) === zoneOf(self)), field: field === undefined || zoneOf(self) !== 'land' ? null : fields[field], path: route?.path };
 };
 let mapPicture;
 function refreshMap(now, input) {
@@ -1419,7 +1407,7 @@ function refreshMap(now, input) {
   if (now - mapDrawnAt < 90) return;
   mapDrawnAt = now;
   const state = mapState(), round = ({ x, y }) => Math.round(x) + ',' + Math.round(y);
-  const picture = [round(state), state.heading.toFixed(2), state.field ? round(state.field) : '', ...state.others.map(round), '|', ...(state.path ?? []).map(round)].join(' ');
+  const picture = [round(state), state.heading.toFixed(2), state.field ? round(state.field) : '', ...state.others.map(round), '|', ...state.kids.map(({ x, y }) => (x >> 4) + ',' + (y >> 4)), '|', ...(state.path ?? []).map(round)].join(' ');
   // Nothing moved, so the last picture still fits.
   if (picture === mapPicture) return;
   mapPicture = picture;
@@ -1432,6 +1420,7 @@ function openMap() {
   mapToLand = drawWhole(element('map-canvas'), mapState());
   const field = ownField(), places = zoneOf(self) !== 'land' ? placesAt(self) : [...(field === undefined ? [] : [{ icon: '⭐', label: 'Vườn của bạn', ...fields[field], reach: 40 }]), { ...regions.village, reach: 60 }, ...placesAt(self)];
   element('map-places').replaceChildren(...places.map(place => button(place.icon + ' ' + place.label, () => travel(place, place.reach))));
+  extras.nursery.openMap(zoneOf(self), glyphs, () => element('map-panel').close());
   sound.play('open');
   element('map-panel').showModal();
 }
@@ -1460,8 +1449,8 @@ element('map-canvas').onclick = event => {
 element('sell').onclick=()=>startTrip(market,78,()=>send('shop',{mode:'sell'}));
 element('child-sale').onclick=()=>{
   stopMovement();
-  const children=garden.children.filter(c=>c.parents?.includes(identity));
-  element('child-options').replaceChildren(...children.map((c,i)=>button('Gửi bé '+(i+1)+' · '+petLabels[c.animal]+' · 5 xu',()=>{
+  const children=extras.nursery.mine;
+  element('child-options').replaceChildren(...children.map(c=>button('Gửi bé '+c.name+' · '+petLabels[c.animal]+' · 5 xu',()=>{
     send('shop',{mode:'sellChild',child:c.id});element('child-panel').close();
   })));
   element('child-panel').showModal();
@@ -1473,7 +1462,7 @@ function vector() {
   const midGesture = [...closeGestures.values()].some(event => (event.id === identity || event.target === identity) &&
     now - event.started < closeActions[event.action].duration);
   if (!identity || !connected || dialog.open || extras.held ||
-    element('closet').open || element('child-panel').open || element('map-panel').open || element('scope-panel').open || element('seed-panel').open || targetId || midGesture || garden.visitors.includes(identity) || now - poopEffects.get(identity) < poopDuration ||
+    element('closet').open || element('child-panel').open || element('map-panel').open || element('scope-panel').open || element('seed-panel').open || targetId || midGesture || extras.nursery.busy(serverTime(now)) || garden.visitors.includes(identity) || now - poopEffects.get(identity) < poopDuration ||
     element('invite-panel').open || document.activeElement instanceof HTMLInputElement) return { x: 0, y: 0 };
   if (route && (keys.size || touch.x || touch.y)) route = null;
   if (route && self?.confirmed) {
@@ -1697,8 +1686,6 @@ function placePlayers(now, seconds, input) {
   return { players, active };
 }
 
-const placeChildren = now => garden.children.map(child => ({ ...child, ...childSprites.get(child.id)?.sample(timeline.at(now)) }));
-
 /** Crops, finds and wild animals of the 2D view. */
 function drawFlatWilds(now) {
   const time = serverTime(now), put = (icon, x, y, size) => { ctx.font = size + 'px system-ui'; ctx.fillText(icon, x, y); };
@@ -1735,11 +1722,14 @@ function drawFlat(now, seconds, active) {
   drawFlatWilds(now);
   for (const player of drawnPlayers) drawActor(player, now);
   ctx.globalAlpha = 1;
-  for (const child of placeChildren(now)) {
-    drawAnimal(ctx, child.x, child.y, child.animal, child.facing, .62, child.speed ? Math.sin(now/72) : 0, {}, now);
-    ctx.font = '12px system-ui';
+  for (const child of extras.nursery.place(serverTime(now))) {
+    const y = child.y - child.high * 46;
+    drawAnimal(ctx, child.x, y, child.animal, (child.vx || (child.look?.x ?? child.x) - child.x) < 0 ? -1 : 1, .55, child.speed || child.act === 'tumble' ? Math.sin(now / 72) : 0, {}, now);
+    if (self && Math.hypot(child.x - self.x, child.y - self.y) > 190) continue;
+    ctx.font = '11px system-ui';
     ctx.textAlign = 'center';
-    ctx.fillText(child.following === null ? '⌛' : '💕', child.x, child.y - 32);
+    ctx.fillStyle = '#4b3a33';
+    ctx.fillText(child.text, child.x, y - 32);
   }
   for (const { action, pose, elapsed } of active) drawCloseGesture(ctx, action, pose, elapsed);
   drawProjectiles(now);
@@ -1747,7 +1737,11 @@ function drawFlat(now, seconds, active) {
 }
 
 /** Adds what the 3D view needs to know about hugs and bonks: who faces whom and how far the swing is. */
-function gestureActs(active) {
+function gestureActs(active, time) {
+  for (const { id, kind, time: elapsed, x, y } of extras.nursery.minders(time)) {
+    const actor = drawnPlayers.find(player => player.id === id);
+    if (actor) actor.gesture = { kind: { hug: 'cuddle', spank: 'smack' }[kind] ?? kind, time: elapsed, heading: Math.atan2(x - actor.x, y - actor.y) };
+  }
   for (const { action, id, target, pose, elapsed } of active) {
     const actor = drawnPlayers.find(player => player.id === id), other = drawnPlayers.find(player => player.id === target);
     if (!actor || !other) continue;
@@ -1785,14 +1779,14 @@ const showMarks = marks => {
 function drawSolid(now, seconds, rawSeconds, active) {
   view.setTable(dialog.open);
   if (!dialog.open) {
-    gestureActs(active);
+    gestureActs(active, serverTime(now));
     for (const player of drawnPlayers) {
       player.seat = seatOf(player.id);
       if (player.fishing) player.fishingSince = fishingSince.get(player.id) ?? (fishingSince.set(player.id, now), now);
       else fishingSince.delete(player.id);
     }
   }
-  view.render({ now, delta: seconds, rawDelta: rawSeconds, identity, players: drawnPlayers, garden, children: dialog.open ? [] : placeChildren(now),
+  view.render({ now, delta: seconds, rawDelta: rawSeconds, identity, players: drawnPlayers, garden, children: dialog.open ? [] : extras.nursery.place(serverTime(now)),
     bots: seatedBots(), time: serverTime(now), farm, works, gestures: active, impacts, poops: poopEffects, reactions, speech, projectiles,
     marketThrowing: marketThrowUntil > now, still: preferStill.matches, marks: showMarks, fun: extras.frame(now), hunt: extras.trail(now, serverTime(now)), peak: extras.peak, beach: { ...extras.beach, now: extras.ball(serverTime(now)) } });
 }
@@ -1849,7 +1843,7 @@ function frame(now) {
   element('sell').hidden = !active || (!wallet.hand && self.confirmed.carrying !== '🪣');
   const sellLabel = atMarket ? 'Bán tại quầy' : route?.destination === market ? 'Đang đi đến quầy…' : 'Mang đến quầy';
   if (element('sell').textContent !== sellLabel) element('sell').textContent = sellLabel;
-  element('child-sale').hidden = !atMarket || !garden.children.some(c => c.parents?.includes(identity));
+  element('child-sale').hidden = !atMarket || !extras.nursery.mine.length;
   fish.disabled = Boolean(self?.confirmed.fishing);
   const fishLabel = fish.disabled ? '🎣 Đang câu…' : '🎣 Câu cá';
   if (fish.textContent !== fishLabel) fish.textContent = fishLabel;

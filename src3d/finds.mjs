@@ -24,7 +24,7 @@ export function createFinds(library, scene) {
   const shiny = toon({ vertexColors: true, rim: .6 }), floors = findSpots.map(stand);
   const finds = findSpots.map((spot, index) => {
     const mesh = new THREE.Mesh(treasure[spot.kind], shiny);
-    mesh.position.set(floors[index].x, floors[index].h, floors[index].z); mesh.castShadow = true;
+    mesh.position.set(floors[index].x, floors[index].h, floors[index].z);
     scene.add(mesh);
     return mesh;
   });
