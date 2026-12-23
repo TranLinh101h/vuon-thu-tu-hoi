@@ -1,12 +1,15 @@
 import { crops, sow } from '../public/farm.mjs';
+import { sets, wardrobe } from '../public/market.mjs';
 import { animals } from '../public/world.mjs';
 import { openStage, quietFrame } from './stage.mjs';
 
 /** The most one picture may cost. A change that needs more has to save it somewhere else first. */
 export const limits = { calls: 170, triangles: 360000 };
 
-/** Six friends standing together, the most a room can hold. */
-const friends = (x, y, more = {}) => animals.map((animal, i) => ({ id: i ? 'p' + i : 'me', animal, name: animal, x: x + i % 3 * 60 - 60, y: y + (i > 2 ? 50 : 0), vx: 0, vy: 0, speed: 0, online: true, outfit: { hat: 'crown', back: 'butterfly' }, ...more }));
+/** Six friends standing together, the most a room can hold, each in a full outfit with everything on. */
+const outfits = [...Object.values(sets).map(({ items }) => Object.fromEntries(items.map(id => [wardrobe[id].slot, id]))), { hat: 'plushlion', eyes: 'googly', top: 'raincoat', pants: 'mermaid', back: 'angel', friend: 'penguin' }];
+const full = outfits.map(outfit => ({ friend: 'crab', back: 'butterfly', eyes: 'mustache', ...outfit }));
+const friends = (x, y, more = {}) => animals.map((animal, i) => ({ id: i ? 'p' + i : 'me', animal, name: animal, x: x + i % 3 * 60 - 60, y: y + (i > 2 ? 50 : 0), vx: 0, vy: 0, speed: 0, online: true, outfit: full[i], ...more }));
 const ripe = (crop, now) => ({ ...sow(crop, now - 1e9), growth: 1e9 });
 const inBeds = Object.keys(crops).filter(id => crops[id].place !== 'tree');
 /** Every field sown with something else in every bed. */

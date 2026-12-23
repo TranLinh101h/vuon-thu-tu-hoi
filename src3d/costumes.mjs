@@ -1,15 +1,16 @@
 import * as THREE from 'three';
+import { newBacks, newFaces, newHats } from './costumes-new.mjs';
 
-const ball = (r, x, y, z, sx = 1, sy = 1, sz = 1, detail = 14) => new THREE.SphereGeometry(r, detail, Math.ceil(detail * .7)).scale(sx, sy, sz).translate(x, y, z);
-const tube = (top, bottom, h, x = 0, y = 0, z = 0, sides = 18) => new THREE.CylinderGeometry(top, bottom, h, sides).translate(x, y, z);
-const cone = (r, h, x = 0, y = 0, z = 0, sides = 18) => new THREE.ConeGeometry(r, h, sides).translate(x, y, z);
-const hoop = (r, thick, x = 0, y = 0, z = 0) => new THREE.TorusGeometry(r, thick, 8, 28).rotateX(Math.PI / 2).translate(x, y, z);
+const ball = (r, x, y, z, sx = 1, sy = 1, sz = 1, detail = 10) => new THREE.SphereGeometry(r, detail, Math.ceil(detail * .7)).scale(sx, sy, sz).translate(x, y, z);
+const tube = (top, bottom, h, x = 0, y = 0, z = 0, sides = 14) => new THREE.CylinderGeometry(top, bottom, h, sides).translate(x, y, z);
+const cone = (r, h, x = 0, y = 0, z = 0, sides = 14) => new THREE.ConeGeometry(r, h, sides).translate(x, y, z);
+const hoop = (r, thick, x = 0, y = 0, z = 0) => new THREE.TorusGeometry(r, thick, 6, 20).rotateX(Math.PI / 2).translate(x, y, z);
 const around = (count, make) => Array.from({ length: count }, (_, i) => make(i / count * Math.PI * 2, i));
 const flat = (points, depth = .03) => {
   const shape = new THREE.Shape();
   shape.moveTo(...points[0]);
   for (const point of points.slice(1)) if (point.length === 2) shape.lineTo(...point); else shape.quadraticCurveTo(...point);
-  return new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: true, bevelSize: .012, bevelThickness: .012, bevelSegments: 2, curveSegments: 10 }).translate(0, 0, -depth / 2);
+  return new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: true, bevelSize: .012, bevelThickness: .012, bevelSegments: 1, curveSegments: 7 }).translate(0, 0, -depth / 2);
 };
 const heart = (size, x, y, z, turn = 0) => flat([[0, -.9], [-1.15, -.05, -.95, .52], [-.55, 1.02, 0, .42], [.55, 1.02, .95, .52], [1.15, -.05, 0, -.9]], .22).scale(size, size, size).rotateY(turn).translate(x, y, z);
 const arms = (color, y = 1.32) => [1, -1].map(side => [new THREE.CapsuleGeometry(.017, .46, 3, 6).rotateX(Math.PI / 2).rotateY(side * -.42).translate(side * .54, y, .34), color]);
@@ -19,6 +20,7 @@ const arms = (color, y = 1.32) => [1, -1].map(side => [new THREE.CapsuleGeometry
  * `moving` parts are separate meshes with their own `at` and a function of time.
  */
 export const hats = {
+  ...newHats,
   beret: { prop: 'beret', at: [.03, 1.76, .02], turn: [-.06, 0, -.12] },
   cone: { prop: 'pothat', at: [0, 1.76, .04], turn: [-.08, 0, 0] },
   duckling: { prop: 'duckling', at: [0, 1.79, .04], size: 1.15, turn: [-.06, 0, 0], move: (mesh, t) => { mesh.rotation.z = Math.sin(t * 3.1) * .07; mesh.scale.y = 1.15 + Math.abs(Math.sin(t * 6.2)) * .06; } },
@@ -50,11 +52,12 @@ export const hats = {
   } },
 };
 
-const lens = (side, top, bottom, depth = .05) => new THREE.CylinderGeometry(top, bottom, depth, 22).rotateX(Math.PI / 2).scale(1, .88, 1).rotateY(side * .34).translate(side * .24, 1.27, .615);
+const lens = (side, top, bottom, depth = .05) => new THREE.CylinderGeometry(top, bottom, depth, 18).rotateX(Math.PI / 2).scale(1, .88, 1).rotateY(side * .34).translate(side * .24, 1.27, .615);
 export const faces = {
+  ...newFaces,
   shades: () => [[lens(1, .165, .145), '#2d2b38'], [lens(-1, .165, .145), '#2d2b38'], ...arms('#2d2b38'), [new THREE.CapsuleGeometry(.02, .12, 3, 6).rotateZ(Math.PI / 2).translate(0, 1.31, .655), '#2d2b38'], ...[1, -1].map(side => [ball(.045, side * .24 - .05, 1.32, .648, 1, .5, .2, 8), '#8a86a8'])],
-  sunny: () => [[lens(1, .18, .15), '#ff8f3a'], [lens(-1, .18, .15), '#ff8f3a'], ...[1, -1].map(side => [new THREE.TorusGeometry(.17, .028, 7, 24).scale(1, .88, 1).rotateY(side * .34).translate(side * .24, 1.27, .63), '#fff6e8']), ...arms('#fff6e8'), [new THREE.CapsuleGeometry(.02, .1, 3, 6).rotateZ(Math.PI / 2).translate(0, 1.31, .665), '#fff6e8'], ...[1, -1].map(side => [ball(.045, side * .24 - .05, 1.33, .665, 1.3, .6, .3, 7), '#ffd9b0'])],
-  googly: () => [...[1, -1].flatMap(side => [[new THREE.TorusGeometry(.15, .034, 9, 24).rotateY(side * .3).translate(side * .24, 1.28, .61), '#6cb84e'], [ball(.14, side * .24, 1.28, .56, 1, 1, .62), '#ffffff'], [ball(.065, side * .2, 1.25, .645, 1, 1, .4), '#33303a'], [ball(.02, side * .2 - .02, 1.275, .67, 1, 1, .5, 7), '#ffffff']]), ...arms('#6cb84e'), [new THREE.CapsuleGeometry(.024, .1, 3, 6).rotateZ(Math.PI / 2).translate(0, 1.3, .65), '#6cb84e']],
+  sunny: () => [[lens(1, .18, .15), '#ff8f3a'], [lens(-1, .18, .15), '#ff8f3a'], ...[1, -1].map(side => [new THREE.TorusGeometry(.17, .028, 6, 20).scale(1, .88, 1).rotateY(side * .34).translate(side * .24, 1.27, .63), '#fff6e8']), ...arms('#fff6e8'), [new THREE.CapsuleGeometry(.02, .1, 3, 6).rotateZ(Math.PI / 2).translate(0, 1.31, .665), '#fff6e8'], ...[1, -1].map(side => [ball(.045, side * .24 - .05, 1.33, .665, 1.3, .6, .3, 7), '#ffd9b0'])],
+  googly: () => [...[1, -1].flatMap(side => [[new THREE.TorusGeometry(.15, .034, 6, 20).rotateY(side * .3).translate(side * .24, 1.28, .61), '#6cb84e'], [ball(.14, side * .24, 1.28, .56, 1, 1, .62), '#ffffff'], [ball(.065, side * .2, 1.25, .645, 1, 1, .4), '#33303a'], [ball(.02, side * .2 - .02, 1.275, .67, 1, 1, .5, 7), '#ffffff']]), ...arms('#6cb84e'), [new THREE.CapsuleGeometry(.024, .1, 3, 6).rotateZ(Math.PI / 2).translate(0, 1.3, .65), '#6cb84e']],
   lovely: () => [...[1, -1].flatMap(side => [[heart(.175, side * .25, 1.28, .62, side * .32), '#ff4d7a'], [ball(.035, side * .25 - .07, 1.34, .665, 1, .7, .3, 7), '#ffd0dc']]), ...arms('#ff8fae'), [new THREE.CapsuleGeometry(.02, .1, 3, 6).rotateZ(Math.PI / 2).translate(0, 1.31, .66), '#ff8fae']],
   clown: () => [[ball(.12, 0, 1.165, .69), '#ff3b3b'], [ball(.03, -.045, 1.215, .79, 1, .8, .5, 7), '#ffd0d0'], ...[1, -1].flatMap(side => around(5, (a, i) => [ball(.13, side * (.56 + Math.cos(a) * .1), 1.44 + Math.sin(a) * .13, -.02 + (i % 2) * .08), ['#ff9d2e', '#ffc13d', '#ff7f3a'][i % 3]]))],
   mustache: () => [...[1, -1].flatMap(side => [[ball(.1, side * .085, 1.035, .7, 1.2, .62, .5), '#5b3a26'], [ball(.075, side * .2, 1.04, .665, 1.25, .5, .5).rotateZ(0), '#5b3a26'], [ball(.045, side * .29, 1.085, .625, 1, .9, .7, 9), '#6d472f'], [ball(.03, side * .325, 1.13, .6, 1, 1, .8, 8), '#6d472f']])],
@@ -65,9 +68,10 @@ export const faces = {
 const wing = (side, points, color, edge) => [[flat(points.map(point => point.map((value, i) => i % 2 ? value : value * side))), color], ...edge];
 /** Things worn on the back, placed behind the chest. */
 export const backs = {
-  angel: { at: [0, .74, -.36], moving: [1, -1].map(side => ({ at: [side * .06, 0, 0], pieces: () => [0, 1, 2].flatMap(row => around(4, (_, i) => [ball(.1 + (3 - row) * .018, side * (.12 + i * .13), .16 + i * .07 - row * .13 - i * row * .035, -.01 * row, 1.5, .62, .35, 9), row ? '#f4f7ff' : '#ffffff'])), move: (mesh, t) => { mesh.rotation.y = side * (.35 + Math.sin(t * 3.4) * .28); } })) },
+  ...newBacks,
+  angel: { at: [0, .74, -.36], moving: [1, -1].map(side => ({ at: [side * .06, 0, 0], pieces: () => [0, 1, 2].flatMap(row => around(4, (_, i) => [ball(.1 + (3 - row) * .018, side * (.12 + i * .13), .16 + i * .07 - row * .13 - i * row * .035, -.01 * row, 1.5, .62, .35, 7), row ? '#f4f7ff' : '#ffffff'])), move: (mesh, t) => { mesh.rotation.y = side * (.35 + Math.sin(t * 3.4) * .28); } })) },
   butterfly: { at: [0, .72, -.36], moving: [1, -1].map(side => ({ at: [side * .04, 0, 0], pieces: () => [...wing(side, [[0, 0], [.1, .62, .55, .62], [.86, .5, .62, .12], [.4, -.02, 0, 0]], '#ff9ad0', []), ...wing(side, [[0, 0], [.42, -.02, .52, -.24], [.46, -.52, .22, -.42], [.05, -.3, 0, 0]], '#8fd3ff', []), [ball(.1, side * .5, .4, 0, 1, 1, .4, 10), '#fff0a6'], [ball(.055, side * .66, .27, 0, 1, 1, .6, 8), '#ffffff'], [ball(.07, side * .33, -.22, 0, 1, 1, .5, 9), '#fff0a6']], move: (mesh, t) => { mesh.rotation.y = side * (.2 + Math.abs(Math.sin(t * 4.2)) * .8); } })) },
-  shell: { at: [0, .6, -.34], pieces: () => [[ball(.42, 0, 0, 0, 1, 1.08, .58, 20), '#5fa24f'], [new THREE.TorusGeometry(.41, .05, 9, 30).scale(1, 1.08, 1).translate(0, 0, .03), '#ecd08a'], ...[[0, .02, .13], [.21, .17, .09], [-.21, .17, .09], [.21, -.15, .09], [-.21, -.15, .09], [0, .3, .08], [0, -.27, .08]].map(([x, y, r]) => [ball(r, x, y, -.2 + (x * x + y * y) * .7, 1, 1, .4, 7), '#86c96f'])] },
+  shell: { at: [0, .6, -.34], pieces: () => [[ball(.42, 0, 0, 0, 1, 1.08, .58, 20), '#5fa24f'], [new THREE.TorusGeometry(.41, .05, 6, 20).scale(1, 1.08, 1).translate(0, 0, .03), '#ecd08a'], ...[[0, .02, .13], [.21, .17, .09], [-.21, .17, .09], [.21, -.15, .09], [-.21, -.15, .09], [0, .3, .08], [0, -.27, .08]].map(([x, y, r]) => [ball(r, x, y, -.2 + (x * x + y * y) * .7, 1, 1, .4, 7), '#86c96f'])] },
   duckring: { at: [0, .44, .02], pieces: () => [[new THREE.TorusGeometry(.5, .15, 12, 30).rotateX(Math.PI / 2), '#ffd54a'], [ball(.2, 0, .3, .55), '#ffd54a'], [cone(.1, .2, 0, 0, 0, 10).rotateX(Math.PI / 2).scale(1.2, .5, 1).translate(0, .27, .8), '#ff8f3a'], ...[1, -1].flatMap(side => [[ball(.035, side * .1, .36, .71, 1, 1, .7, 8), '#33303a'], [ball(.13, side * .58, .1, -.05, .5, .7, 1.3, 10), '#ffe27a']]), [cone(.1, .22, 0, 0, 0, 8).rotateX(-1).translate(0, .16, -.62), '#ffe27a']] },
   surf: { at: [0, .72, -.42], turn: [0, 0, .3], pieces: () => [[ball(1, 0, 0, 0, .24, .92, .05, 22), '#5fc8ea'], [ball(1, 0, 0, -.012, .075, .85, .05, 16), '#fff6e8'], [ball(1, 0, -.42, -.012, .19, .12, .05, 14), '#ff8f6b'], [cone(.07, .2, 0, 0, 0, 8).scale(.3, 1, 1).rotateX(-Math.PI / 2).translate(0, -.68, -.12), '#ff8f6b']] },
   hero: { at: [0, .84, -.27], pieces: () => [[tube(.05, .05, .04, 0, 0, 0, 6), '#e8433f']], moving: [{ at: [0, .02, 0], pieces: () => [[flat([[-.27, 0], [-.36, -.4, -.5, -.72], [-.25, -.8, 0, -.72], [.25, -.8, .5, -.72], [.36, -.4, .27, 0], [0, .05, -.27, 0]], .025), '#e8433f'], [heart(.1, 0, -.36, -.03), '#ffd94a']], move: (mesh, t, pace) => { mesh.rotation.x = .16 + pace * .75 + Math.sin(t * 5) * (.04 + pace * .1); } }] },

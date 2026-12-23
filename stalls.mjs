@@ -86,7 +86,7 @@ export function updateKarts(room, now, seconds, { tell, paid, release }) {
 }
 
 /* Ring toss */
-export const plushes = Object.keys(wardrobe).filter(id => wardrobe[id].prize);
+export const plushes = Object.keys(wardrobe).filter(id => wardrobe[id].prize === 'toss');
 export const tossView = toss => Object.fromEntries([...toss].map(([id, { spot, ring, thrown, caught, prize }]) => [id, { spot, ring, thrown, caught, prize }]));
 export function tossEvent(room, player, { mode, x, y }, now, { enter, release }) {
   const { toss } = room.fun;

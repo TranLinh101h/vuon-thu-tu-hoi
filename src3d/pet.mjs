@@ -1,31 +1,60 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { wardrobe } from '../public/market.mjs';
 import { backs, faces, hats } from './costumes.mjs';
-import { coatPaint, fabric, shadows, toon } from './materials.mjs';
+import { cuts, shoes } from './costumes-new.mjs';
+import { coatPaint, dyed, dyeing, fabric, shadows, toon } from './materials.mjs';
 
 const materials = new Map();
 const cached = (key, make) => {
   if (!materials.has(key)) materials.set(key, make());
   return materials.get(key);
 };
-const plain = () => cached('plain', () => toon({ vertexColors: true, rim: .2 }));
+export const plain = () => cached('plain', () => toon({ vertexColors: true, rim: .2 }));
+/** The same look for a mesh that follows bones, with a program of its own. */
+const sewn = () => cached('sewn', () => toon({ vertexColors: true, rim: .2 }));
 const faceMaterial = () => cached('face', () => new THREE.MeshBasicMaterial({ vertexColors: true }));
 
+const vertex = new THREE.Vector3(), tone = new THREE.Color(), upright = new THREE.Matrix3();
+/** One geometry out of many. A piece can bring a colour, a dye, a glow, a place and the bone it follows. */
+function join(pieces, boned = false) {
+  let vertices = 0, corners = 0;
+  for (const { shape } of pieces) { vertices += shape.attributes.position.count; corners += (shape.index ?? shape.attributes.position).count; }
+  const data = { position: new Float32Array(vertices * 3), normal: new Float32Array(vertices * 3), color: new Float32Array(vertices * 3) };
+  const joints = boned && new Uint8Array(vertices * 4), weights = boned && new Uint8Array(vertices * 4);
+  const index = new (vertices > 65535 ? Uint32Array : Uint16Array)(corners);
+  let first = 0, corner = 0;
+  for (const { shape, color, dye = 0, glow = 1, place, bone } of pieces) {
+    const { position, normal, color: painted } = shape.attributes, order = shape.index;
+    if (place) upright.getNormalMatrix(place);
+    if (color) dyeing(tone.set(color), dye).multiplyScalar(glow);
+    for (let i = 0; i < position.count; i++) {
+      const at = first + i;
+      vertex.fromBufferAttribute(position, i);
+      if (place) vertex.applyMatrix4(place);
+      vertex.toArray(data.position, at * 3);
+      vertex.fromBufferAttribute(normal, i);
+      if (place) vertex.applyMatrix3(upright).normalize();
+      vertex.toArray(data.normal, at * 3);
+      if (!color) dyeing(tone.fromBufferAttribute(painted, i), dye).multiplyScalar(glow);
+      tone.toArray(data.color, at * 3);
+      if (boned) { joints[at * 4] = bone(vertex.fromBufferAttribute(position, i)); weights[at * 4] = 255; }
+    }
+    for (let i = 0, count = (order ?? position).count; i < count; i++) index[corner++] = first + (order ? order.getX(i) : i);
+    first += position.count;
+  }
+  const whole = new THREE.BufferGeometry().setIndex(new THREE.BufferAttribute(index, 1));
+  for (const [name, values] of Object.entries(data)) whole.setAttribute(name, new THREE.BufferAttribute(values, 3));
+  if (boned) {
+    whole.setAttribute('skinIndex', new THREE.BufferAttribute(joints, 4));
+    whole.setAttribute('skinWeight', new THREE.BufferAttribute(weights, 4, true));
+  }
+  return whole;
+}
+
 const shapes = new Map();
-/** Merged, vertex-coloured geometry assembled from [geometry, colour] pieces. */
-export function assemble(key, pieces) {
-  if (shapes.has(key)) return shapes.get(key);
-  const list = pieces().map(([source, color]) => {
-    const g = source.index ? source.toNonIndexed() : source;
-    const rgb = new THREE.Color(color).toArray();
-    const colors = new Float32Array(g.attributes.position.count * 3);
-    for (let i = 0; i < colors.length; i += 3) colors.set(rgb, i);
-    g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    g.deleteAttribute('uv');
-    return g;
-  });
-  shapes.set(key, mergeGeometries(list));
+/** Merged, vertex-coloured geometry assembled once from [geometry, colour] pieces. '@' stands for the colour of the garment. */
+export function assemble(key, pieces, { base = '#ffffff', dye = 0, glow = 1 } = {}) {
+  if (!shapes.has(key)) shapes.set(key, join(pieces().map(([shape, color]) => ({ shape, color: color === '@' ? base : color, dye, glow }))));
   return shapes.get(key);
 }
 const ball = (r, x, y, z, sx = 1, sy = 1, sz = 1, detail = 14) => new THREE.SphereGeometry(r, detail, Math.ceil(detail * .7)).scale(sx, sy, sz).translate(x, y, z);
@@ -58,6 +87,8 @@ function silhouette(animal, { index, attributes }) {
 const TAU = Math.PI * 2;
 const channels = ['hips', 'chest', 'head', 'armL', 'armR', 'legL', 'legR', 'earL', 'earR', 'tail1', 'tail2'];
 const blank = () => Object.fromEntries(channels.map(name => [name, [0, 0, 0]]));
+
+const worn = ['hat', 'eyes', 'top', 'pants', 'shoes', 'back'];
 
 /** One animated animal. The caller sets `position`, `heading` and passes the current act to update(). */
 export class Pet {
@@ -135,41 +166,78 @@ export class Pet {
     return mesh;
   }
 
+  /** outfit: an item for each slot and `dye`, the number of a colour for some of them. */
   dress(outfit = {}) {
-    const key = ['hat', 'eyes', 'top', 'pants', 'back'].map(slot => outfit[slot] ?? '').join();
+    const dye = outfit.dye ?? {}, key = [...worn.map(slot => (outfit[slot] ?? '') + (dye[slot] ?? '')), this.animal].join();
     if (key === this.outfitKey) return;
     this.outfitKey = key;
-    for (const mesh of Object.values(this.garments)) mesh.removeFromParent();
-    this.garments = {};
-    this.moving = [];
+    this.undress();
+    const pieces = [];
+    const cutOf = slot => Object.hasOwn(cuts, outfit[slot] ?? '') ? cuts[outfit[slot]] : undefined;
     for (const slot of ['top', 'pants']) {
-      const id = outfit[slot];
-      if (wardrobe[id]) this.garments[slot] = this.wear(this.animal + '-' + slot,
-        cached('cloth-' + id, () => toon({ color: wardrobe[id].color, paint: fabric[id], rim: .18 })));
+      const id = outfit[slot], item = wardrobe[id], cut = cutOf(slot);
+      if (!item) continue;
+      if (!cut?.alone) this.garments[slot] = this.wear(this.animal + '-' + slot,
+        cached('cloth-' + id + (dye[slot] ?? ''), () => toon({ color: dyed(item.color, dye[slot]), paint: fabric[id], rim: .18 })));
+      if (cut) this.hang(pieces, cut.bone, 'cut-' + id, { at: this.library.bones[cut.bone].at, ...cut, loose: true }, dye[slot], item.color);
     }
-    if (hats[outfit.hat]) this.garments.hat = this.attach('head', 'hat-' + outfit.hat, hats[outfit.hat]);
-    if (backs[outfit.back]) this.garments.back = this.attach('chest', 'back-' + outfit.back, backs[outfit.back]);
-    if (faces[outfit.eyes]) this.garments.eyes = this.pin('head', assemble('eyes-' + outfit.eyes, faces[outfit.eyes]), plain());
+    if (hats[outfit.hat]) this.hang(pieces, 'head', 'hat-' + outfit.hat, hats[outfit.hat], dye.hat);
+    if (backs[outfit.back]) this.hang(pieces, 'chest', 'back-' + outfit.back, backs[outfit.back]);
+    if (faces[outfit.eyes]) pieces.push({ shape: assemble('eyes-' + outfit.eyes, faces[outfit.eyes]), bone: 'head' });
+    const legless = this.legless = Boolean(cutOf('pants')?.legless);
+    for (const leg of [this.bones.legL, this.bones.legR]) leg.scale.setScalar(legless ? .01 : 1);
+    if (!legless && Object.hasOwn(shoes, outfit.shoes ?? '')) pieces.push({ shape: assemble('shoes-' + outfit.shoes, shoes[outfit.shoes]), bone: 'legs', dye: dye.shoes });
+    this.scarf.visible = !pieces.length;
+    if (pieces.length) this.sew([...pieces, { shape: this.scarf.geometry, bone: 'chest' }].sort((a, b) => Boolean(b.outline) - Boolean(a.outline)));
   }
 
-  /** Hangs a costume piece with its moving parts on a bone. */
-  attach(bone, key, { prop, pieces, at, turn = [0, 0, 0], size = 1, move, moving = [] }) {
+  undress() {
+    for (const mesh of Object.values(this.garments)) mesh.removeFromParent();
+    this.trim?.geometry.dispose();
+    this.trim = undefined;
+    this.garments = {};
+    this.moving = [];
+  }
+
+  /** Everything stiff that is worn, in one mesh: a full outfit costs as much to draw as a scarf. */
+  sew(pieces) {
+    const names = Object.keys(this.library.bones), left = names.indexOf('legL'), right = names.indexOf('legR');
+    const geometry = join(pieces.map(piece => ({ ...piece, bone: piece.bone === 'legs' ? at => at.x > 0 ? right : left : () => names.indexOf(piece.bone) })), true);
+    const mesh = this.trim = this.garments.trim = new THREE.SkinnedMesh(geometry, sewn());
+    mesh.bind(this.skeleton, new THREE.Matrix4());
+    mesh.frustumCulled = false;
+    // Only what changes the outline of the animal throws a shadow. Such pieces come first.
+    const outline = pieces.filter(piece => piece.outline).reduce((sum, { shape }) => sum + (shape.index ?? shape.attributes.position).count, 0);
+    mesh.castShadow = outline > 0;
+    mesh.onBeforeShadow = () => geometry.setDrawRange(0, outline);
+    mesh.onBeforeRender = () => geometry.setDrawRange(0, Infinity);
+    mesh.customDepthMaterial = shadows.boned;
+    this.body.add(mesh);
+  }
+
+  /** Puts a costume piece among the sewn ones. What moves on its own becomes a mesh on the bone. `loose` pieces are authored in body space. */
+  hang(sewing, bone, key, { prop, pieces, at, turn = [0, 0, 0], size = 1, move, moving = [], glow, loose }, dye = 0, base) {
+    const spot = new THREE.Vector3(...at), euler = new THREE.Euler(...turn), bright = glow ? 1.6 : 1;
+    const parts = [...(prop ? [this.library.geometry['prop-' + prop]] : []), ...(pieces ? [assemble(key, pieces, { base, glow: bright })] : [])];
+    if (!move) {
+      const place = loose ? undefined : new THREE.Matrix4().compose(spot, new THREE.Quaternion().setFromEuler(euler), new THREE.Vector3().setScalar(size));
+      for (const shape of parts) sewing.push({ shape, bone, place, dye, outline: !loose });
+      if (!moving.length) return;
+    }
     const group = new THREE.Group();
-    group.position.fromArray(at).sub(new THREE.Vector3(...this.library.bones[bone].at));
-    group.rotation.set(...turn);
-    group.scale.setScalar(size);
-    const add = (geometry, spot = [0, 0, 0]) => {
+    if (!loose) { group.position.copy(spot); group.rotation.copy(euler); group.scale.setScalar(size); }
+    group.position.sub(new THREE.Vector3(...this.library.bones[bone].at));
+    const add = (geometry, from = [0, 0, 0]) => {
       const mesh = new THREE.Mesh(geometry, plain());
-      mesh.position.fromArray(spot); mesh.castShadow = true;
+      mesh.position.fromArray(from); mesh.castShadow = Boolean(move);
       group.add(mesh);
       return mesh;
     };
-    if (prop) add(this.library.geometry['prop-' + prop]);
-    if (pieces) add(assemble(key, pieces));
-    moving.forEach((part, index) => { const mesh = add(assemble(key + index, part.pieces), part.at); this.moving.push(t => part.move(mesh, t, this.pace)); });
+    if (move) for (const [n, shape] of parts.entries()) add(dye ? cached(key + '-dye' + dye + n, () => join([{ shape, dye }])) : shape);
+    moving.forEach((part, index) => { const mesh = add(assemble(key + index + '-dye' + dye, part.pieces, { dye }), part.at); this.moving.push(t => part.move(mesh, t, this.pace)); });
     if (move) this.moving.push(t => move(group, t, this.pace));
     this.bones[bone].add(group);
-    return group;
+    this.garments[key] = group;
   }
 
   /** Swaps the sculpt of the body for the light one and back. */
@@ -229,9 +297,9 @@ export class Pet {
     const swing = Math.sin(this.phase);
     const out = arguments[0];
     const power = .35 + .65 * speed;
-    if (gait.hop) {
+    if (gait.hop || this.legless) {
       const air = Math.max(0, swing);
-      out.lift = air * gait.bounce * power;
+      out.lift = air * (gait.hop ? gait.bounce : .16) * power;
       out.squash = 1 + air * .07 - Math.max(0, -swing) * .09;
       target.legL[0] = target.legR[0] = (-swing * .6 + .1) * power;
       target.armL[0] = target.armR[0] = -.5 - swing * .35;
@@ -316,6 +384,7 @@ export class Pet {
 
   dispose() {
     this.hold(null);
+    this.undress();
     this.root.removeFromParent();
     this.skeleton.dispose();
   }

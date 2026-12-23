@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { dyes } from '../public/market.mjs';
 
 let ramp;
 /** Soft three-step shading shared by everything in the garden. */
@@ -55,6 +56,17 @@ export function toon({ color = '#ffffff', vertexColors = false, paint = '', rim 
   return material;
 }
 
+const shade = new THREE.Color(), wish = {}, has = {};
+/** Gives a colour another hue in place. White, grey and black parts stay as they are. */
+export function dyeing(color, dye) {
+  if (!dyes[dye]) return color;
+  color.getHSL(has, THREE.SRGBColorSpace);
+  if (has.s < .22 || has.l > .93) return color;
+  shade.set(dyes[dye]).getHSL(wish, THREE.SRGBColorSpace);
+  return color.setHSL(wish.h, Math.min(1, has.s * .35 + wish.s * .65), has.l * .6 + wish.l * .4, THREE.SRGBColorSpace);
+}
+export const dyed = (color, dye) => '#' + dyeing(new THREE.Color(color), dye).getHexString();
+
 /** Shared time for wind and water, in seconds. */
 export const clock = { value: 0 };
 
@@ -96,4 +108,19 @@ export const fabric = {
   hearts: 'vec2 q = vec2(atan(m.x, p.z) * 4.6, p.y * 10.5); vec2 g = fract(q + vec2(step(1., mod(q.y, 2.)) * .5, 0.)) - .5; g.y -= abs(g.x) * .75 - .08;' + mixTo('#f2456e', 'smoothstep(.27,.22,length(g))'),
   leopard: 'vec2 q = vec2(atan(p.x, p.z) * 4.8, p.y * 12.); vec2 c = floor(q); vec2 g = fract(q) - .5; float seedy = fract(sin(dot(c, vec2(41.3, 17.7))) * 9341.3); g += (seedy - .5) * .3; float d = length(g * vec2(1., 1. + seedy * .5));' + mixTo('#6b4226', 'smoothstep(.36,.31,d)') + mixTo('#c98436', 'smoothstep(.2,.15,d)'),
   rainbow: 'float band = clamp((p.y - .19) / .27, 0., .999) * 6.; vec3 hue = clamp(abs(fract(vec3(0., .667, .333) + (5. - floor(band)) / 6.8) * 6. - 3.) - 1., 0., 1.); diffuseColor.rgb = mix(vec3(1.), hue, .68);',
+  aodai: mixTo('#ffd35e', 'smoothstep(.02,.012,abs(p.y-.84))') + 'vec2 q = vec2(atan(p.x, p.z) * 2.6, p.y * 6.); vec2 g = fract(q + vec2(step(1., mod(q.y, 2.)) * .5, 0.)) - .5; float turn = atan(g.y, g.x);' + mixTo('#ffd98a', 'smoothstep(.02,-.02,length(g) - .2 - sin(turn * 5.) * .05)') + mixTo('#e2473f', 'smoothstep(.09,.07,length(g))'),
+  puffer: mixTo('#ffffff', 'smoothstep(.45,.5,abs(fract(p.y * 7.7) - .5)) * .35'),
+  wool: 'float knit = sin(atan(p.x, p.z) * 26. + step(.5, fract(p.y * 14.)) * 3.14) * sin(p.y * 88.);' + mixTo('#ffffff', 'smoothstep(.1,.9,knit) * .3') + mixTo('#fff6e8', 'smoothstep(.055,.045,abs(p.y - .7 + abs(fract(atan(p.x, p.z) * 2.5) - .5) * .09))') + mixTo('#fff6e8', 'smoothstep(.46,.44,p.y)'),
+  super: mixTo('#ffd94a', 'smoothstep(.02,-.02,abs(p.x) + abs(p.y - .68) * 1.1 - .13) * step(0., p.z)') + mixTo('#e8433f', 'smoothstep(.02,-.02,abs(p.x) + abs(p.y - .68) * 1.1 - .075) * step(0., p.z)') + mixTo('#e8433f', 'smoothstep(.79,.8,p.y)'),
+  raincoat: mixTo('#fff3a8', 'smoothstep(.025,.018,abs(p.x)) * step(0., p.z)'),
+  hoodie: mixTo('#ffffff', 'smoothstep(.46,.45,p.y) * .4'),
+  aloha: 'vec2 q = vec2(atan(p.x, p.z) * 2.4, p.y * 6.5); vec2 c = floor(q + vec2(step(1., mod(q.y, 2.)) * .5, 0.)); vec2 g = fract(q + vec2(step(1., mod(q.y, 2.)) * .5, 0.)) - .5; float petal = length(g) - .24 - cos(atan(g.y, g.x) * 5.) * .09;' + mixTo('#fff6e8', 'smoothstep(.03,-.03,petal)') + mixTo('#ff8fae', 'smoothstep(.03,-.03,petal) * step(.5, fract(sin(dot(c, vec2(12.9, 78.2))) * 437.5))') + mixTo('#ffd35e', 'smoothstep(.1,.07,length(g))'),
+  tux: mixTo('#ffffff', 'smoothstep(.02,-.02,abs(p.x) - (p.y - .5) * .42) * step(0., p.z)') + mixTo('#33303a', 'smoothstep(.022,.014,length(vec2(p.x, fract(p.y * 9.) / 9. - .055))) * step(0., p.z)'),
+  wetsuit: mixTo('#5fd0f0', 'smoothstep(.02,.012,abs(abs(p.x) - .17)) * step(0., p.z)') + mixTo('#5fd0f0', 'smoothstep(.74,.75,p.y)'),
+  plaid: 'float across = atan(p.x, p.z) * 3.2;' + mixTo('#fff3e4', 'smoothstep(.2,.17,abs(fract(across) - .5)) * .55') + mixTo('#fff3e4', 'smoothstep(.2,.17,abs(fract(p.y * 6.5) - .5)) * .55') + mixTo('#5b2a2a', 'smoothstep(.05,.03,abs(fract(across) - .5))') + mixTo('#5b2a2a', 'smoothstep(.05,.03,abs(fract(p.y * 6.5) - .5))'),
+  dungarees: mixTo('#f2c56b', 'smoothstep(.008,.003,abs(p.y-.415)) * step(.4, fract(atan(p.x, p.z) * 9.))'),
+  jogger: mixTo('#ffffff', 'smoothstep(.05,.04,abs(p.z)) * smoothstep(.16,.18,m.x)') + mixTo('#ffffff', 'smoothstep(.43,.44,p.y) * .6'),
+  silk: mixTo('#ffd98a', 'smoothstep(.23,.215,p.y)'),
+  wetpants: mixTo('#5fd0f0', 'smoothstep(.03,.02,abs(p.z)) * smoothstep(.16,.18,m.x)') + mixTo('#ffc93c', 'smoothstep(.41,.42,p.y)'),
+  snowpants: mixTo('#ffffff', 'smoothstep(.44,.49,abs(fract(p.y * 8.) - .5)) * .45') + mixTo('#ff9d5c', 'smoothstep(.02,.01,abs(p.x - .22)) * step(0., p.z)'),
 };

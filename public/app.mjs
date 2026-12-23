@@ -1,4 +1,4 @@
-import { faces, requiredCoins, spendable, stakeUnit, fishPrices, market, nearMarket, slots, wardrobe } from './market.mjs';
+import { dyeNames, dyes, dyeSlots, faces, fishPrices, looksKept, market, nearMarket, outfitOf, prizes, requiredCoins, setPrice, sets, slots, spendable, stakeUnit, wardrobe } from './market.mjs';
 import { bedPrices, bedState, careLabels, crops, finds, fits, goods, goodsCount, goodsValue, isTreeSpot, nearestBed, nextCare, openBed, reach as bedReach, spotsPerField, tools } from './farm.mjs';
 import { canDeliver, dayOf, delivered, ordersOf, stockOf } from './orders.mjs';
 import { beasts, findAt, findReach, findSpots, herd, petReach } from './wild.mjs';
@@ -55,7 +55,7 @@ const emojiLabels = { '👋': 'Chào', '❤️': 'Thích', '😂': 'Cười', '�
 
 let room = /^#[A-Za-z0-9_-]{22}$/.test(location.hash) ? location.hash.slice(1) : '';
 let wallet = { coins: 0, owned: [], outfit: {}, bucket: [], hand: null, goods: {}, manure: 0, found: [] };
-let closetSlot = 'hat', previewItem = null, ticketIndex = 0, ticketOrder = 1, betSize = 1;
+let closetSlot = 'hat', ticketIndex = 0, ticketOrder = 1, betSize = 1;
 let route = null;
 const petLabels = { corgi: 'Corgi', cat: 'Mèo cam', rabbit: 'Thỏ trắng', fox: 'Cáo đỏ', panda: 'Gấu trúc', duck: 'Vịt vàng' };
 const selectedAnimal = () => document.querySelector('input[name="animal"]:checked').value;
@@ -1117,38 +1117,105 @@ element('copy-rate').onclick = async () => {
   try { await navigator.clipboard.writeText(text); toast('Đã chép: ' + text); } catch { toast(text); }
 };
 
-let mirrorOutfit = {};
+let mirrorOutfit = {}, closetOnly = 'all';
+/** What is being tried on without paying: an item of one slot, a dye for it, or a whole set. */
+let trying = {};
+const tryOn = next => { trying = next; sound.play('wear'); drawCloset(); };
 function drawCloset() {
-  const options=element('closet-items'), tabs=element('closet-tabs');
-  options.replaceChildren();tabs.replaceChildren();
-  element('closet-coins').textContent=wallet.coins+' xu Meo Meo';
-  for (const [id,name] of [...Object.entries(slots), ['bikes', '🚲 Xe đạp']]) {
-    const t=button(name,()=>{closetSlot=id;previewItem=null;drawCloset();});
-    t.setAttribute('aria-pressed',String(closetSlot===id));tabs.append(t);
+  const options = element('closet-items'), tabs = element('closet-tabs'), scrolled = options.scrollTop;
+  options.replaceChildren(); tabs.replaceChildren();
+  element('closet-coins').textContent = wallet.coins + ' xu Meo Meo';
+  for (const [id, name] of [['sets', '✨ Bộ đồ'], ...Object.entries(slots), ['bikes', '🚲 Xe đạp']]) {
+    const tab = button(name, () => { closetSlot = id; trying = {}; options.scrollTop = 0; drawCloset(); });
+    tab.setAttribute('aria-pressed', String(closetSlot === id));
+    tabs.append(tab);
   }
-  const outfit={...wallet.outfit};
-  if (previewItem && slots[closetSlot]) outfit[closetSlot]=previewItem;
-  mirrorOutfit=outfit;
+  const worn = trying.outfit ?? { ...wallet.outfit, ...(trying.item && { [wardrobe[trying.item].slot]: trying.item }) };
+  mirrorOutfit = outfitOf({ outfit: worn, dyes: { ...wallet.dyes, ...trying.dyes } });
   if (!view) {
-    const mirror=element('mirror').getContext('2d');mirror.clearRect(0,0,220,220);
-    drawAnimal(mirror,110,182,self?.confirmed?.animal ?? selectedAnimal(),1,3,0,outfit);
+    const mirror = element('mirror').getContext('2d');
+    mirror.clearRect(0, 0, 220, 220);
+    drawAnimal(mirror, 110, 182, self?.confirmed?.animal ?? selectedAnimal(), 1, 3, 0, mirrorOutfit);
   }
+  const filters = element('closet-filter');
+  filters.hidden = !slots[closetSlot];
+  filters.replaceChildren(...Object.entries({ all: 'Tất cả', mine: 'Đang có', new: 'Chưa có' }).map(([id, label]) => {
+    const pick = button(label, () => { closetOnly = id; options.scrollTop = 0; drawCloset(); });
+    pick.setAttribute('aria-pressed', String(closetOnly === id));
+    return pick;
+  }));
+  drawDyes(worn);
   if (closetSlot === 'bikes') options.append(...extras.bikeRows());
-  for (const [id,item] of Object.entries(wardrobe).filter(([,item])=>item.slot===closetSlot)) {
-    const owned=wallet.owned.includes(id), worn=wallet.outfit[item.slot]===id;
-    const row=node('div','','closet-row'+(worn?' worn':'')+(previewItem===id?' trying':''));
-    const sample=button('',()=>{previewItem=id;sound.play('wear');drawCloset();},'preview-item');
-    sample.append(node('i',item.icon),node('b',item.label));
-    row.append(sample);
-    const use=button(worn ? 'Cởi' : owned ? 'Mặc' : item.prize ? '⭕ Thắng ở Ném vòng' : 'Mua · '+item.price+' xu',()=>{
-      previewItem=null;
-      send('shop',worn ? {mode:'remove',slot:item.slot}:{mode:'wear',item:id});
-    },'button small'+(owned?'':' primary'));
-    use.disabled=!owned && (item.prize || spendable(wallet)<item.price);
-    row.append(use);options.append(row);
+  else if (closetSlot === 'sets') options.append(...setRows());
+  else {
+    const rows = Object.entries(wardrobe).filter(([id, item]) => item.slot === closetSlot && (closetOnly === 'all' || wallet.owned.includes(id) === (closetOnly === 'mine'))).map(([id, item]) => clothesRow(id, item));
+    options.append(...rows.length ? rows : [node('p', closetOnly === 'mine' ? 'Bạn chưa có món nào ở ngăn này.' : 'Bạn đã có đủ món ở ngăn này rồi!', 'muted')]);
   }
+  options.scrollTop = scrolled;
 }
-element('wardrobe-open').onclick=()=>{stopMovement();previewItem=null;drawCloset();element('closet-notice').textContent='Chạm tên món để thử lên nhân vật.';element('closet').showModal();};
+function closetCard({ icon, label, note, worn, tried, look }) {
+  const row = node('div', '', 'closet-row' + (worn ? ' worn' : '') + (tried ? ' trying' : '')), sample = button('', look, 'preview-item');
+  sample.append(node('i', icon), node('b', label));
+  if (note) sample.append(node('small', note));
+  row.append(sample);
+  return row;
+}
+function clothesRow(id, item) {
+  const owned = wallet.owned.includes(id), worn = wallet.outfit[item.slot] === id;
+  const row = closetCard({ icon: item.icon, label: item.label, note: item.hint, worn, tried: trying.item === id, look: () => tryOn({ item: id }) });
+  const use = button(worn ? 'Cởi' : owned ? 'Mặc' : item.prize ? '🎁 ' + prizes[item.prize] : 'Mua · ' + item.price + ' xu', () => {
+    const colour = trying.item === id && trying.dyes?.[id];
+    trying = {};
+    send('shop', worn ? { mode: 'remove', slot: item.slot } : { mode: 'wear', item: id });
+    if (!worn && colour) send('shop', { mode: 'dye', item: id, dye: colour });
+  }, 'button small' + (owned ? '' : ' primary') + (item.prize && !owned ? ' prize' : ''));
+  use.disabled = !owned && (Boolean(item.prize) || spendable(wallet) < item.price);
+  row.append(use);
+  return row;
+}
+/** Colours for the item of this slot that the mirror shows. */
+function drawDyes(worn) {
+  const row = element('closet-dyes'), id = dyeSlots.includes(closetSlot) ? worn[closetSlot] : undefined;
+  row.hidden = !id;
+  if (!id) return;
+  const now = trying.dyes?.[id] ?? wallet.dyes?.[id] ?? 0;
+  row.replaceChildren(node('span', wardrobe[id].icon + ' Màu'), ...dyes.map((colour, index) => {
+    const dot = button('', () => {
+      if (wallet.owned.includes(id) && wallet.outfit[closetSlot] === id) { trying = {}; send('shop', { mode: 'dye', item: id, dye: index }); }
+      else tryOn({ ...trying, dyes: { ...trying.dyes, [id]: index } });
+    }, 'dye');
+    if (colour) dot.style.background = colour; else dot.textContent = '↺';
+    dot.title = dyeNames[index];
+    dot.setAttribute('aria-label', dyeNames[index]);
+    dot.setAttribute('aria-pressed', String(index === now));
+    return dot;
+  }));
+}
+function setRows() {
+  const outfitFor = items => Object.fromEntries(items.map(id => [wardrobe[id].slot, id]));
+  const same = outfit => JSON.stringify(Object.entries(outfit).sort()) === JSON.stringify(Object.entries(wallet.outfit).sort());
+  const ready = Object.entries(sets).map(([id, { icon, label, items }]) => {
+    const price = setPrice(id, wallet.owned), outfit = outfitFor(items), worn = same(outfit);
+    const row = closetCard({ icon, label: 'Bộ ' + label, note: items.map(item => wardrobe[item].icon).join(' '), worn, tried: trying.set === id, look: () => tryOn({ set: id, outfit }) });
+    const use = button(worn ? 'Đang mặc' : price ? 'Mua đủ · ' + price + ' xu' : 'Mặc cả bộ', () => { trying = {}; send('shop', { mode: 'set', set: id }); }, 'button small' + (price ? ' primary' : ''));
+    use.disabled = worn || spendable(wallet) < price;
+    row.append(use);
+    return row;
+  });
+  const kept = Array.from({ length: looksKept }, (_, index) => {
+    const look = wallet.looks?.[index], worn = look && same(look.outfit);
+    const row = closetCard({ icon: look ? '👚' : '➕', label: 'Bộ của tôi ' + (index + 1), note: look ? Object.values(look.outfit).map(item => wardrobe[item]?.icon).join(' ') : 'Còn trống', worn, tried: trying.set === index,
+      look: () => { if (look) tryOn({ set: index, outfit: look.outfit, dyes: { ...Object.fromEntries(Object.values(look.outfit).map(id => [id, 0])), ...look.dyes } }); } });
+    const buttons = node('div', '', 'look-buttons'), save = button('Lưu', () => { trying = {}; send('shop', { mode: 'keep', look: index }); toast('👚 Đã lưu bộ đang mặc vào ngăn ' + (index + 1)); }, 'button small');
+    save.disabled = !Object.keys(wallet.outfit).length;
+    buttons.append(save);
+    if (look) { const put = button('Mặc', () => { trying = {}; send('shop', { mode: 'look', look: index }); }, 'button small'); put.disabled = worn; buttons.append(put); }
+    row.append(buttons);
+    return row;
+  });
+  return [...ready, ...kept];
+}
+element('wardrobe-open').onclick=()=>{stopMovement();trying={};drawCloset();element('closet-notice').textContent='Chạm một món để thử lên nhân vật, chưa mất xu.';element('closet').showModal();};
 element('save-profile').onclick=()=>{
   stopMovement();element('profile-code').value=localStorage.getItem('vuon/account');
   element('profile-panel').showModal();element('profile-code').select();

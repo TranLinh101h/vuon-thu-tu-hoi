@@ -3,7 +3,7 @@ import { randomBytes, randomInt } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync, renameSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { bedsPerField } from './public/farm.mjs';
-import { faces, requiredCoins, spendable, stakeUnit, wardrobe } from './public/market.mjs';
+import { dyes, dyeSlots, faces, looksKept, prizes, requiredCoins, setPrice, sets, spendable, stakeUnit, wardrobe } from './public/market.mjs';
 
 /** Older profiles gain the farm, the basket, the notebook, the bicycles, the bow and everything newer when they are first used. */
 function complete(wallet) {
@@ -19,6 +19,8 @@ function complete(wallet) {
   wallet.sprinklers ??= [];
   wallet.scarecrow ??= false;
   wallet.orders ??= { day: 0, done: [] };
+  wallet.dyes ??= {};
+  wallet.looks ??= [];
   return wallet;
 }
 const fresh = () => ({ coins: 15, owned: [], outfit: {}, hand: null, bucket: [], escrow: 0 });
@@ -50,12 +52,51 @@ export function wear(wallet, itemId) {
   if (!Object.hasOwn(wardrobe, itemId)) return 'Trang phục không tồn tại.';
   const item = wardrobe[itemId];
   if (!wallet.owned.includes(itemId)) {
-    if (item.prize) return 'Món này chỉ thắng được ở quầy ném vòng.';
+    if (item.prize) return 'Món này không bán. ' + prizes[item.prize] + ' để nhận nhé.';
     if (spendable(wallet) < item.price) return 'Bạn chưa đủ xu để mua món này.';
     wallet.coins -= item.price;
     wallet.owned.push(itemId);
   }
   wallet.outfit[item.slot] = itemId;
+}
+
+/** Dyes an owned item. 0 brings back the first colour. */
+export function dye(wallet, itemId, colour) {
+  if (!wallet.owned.includes(itemId) || !dyeSlots.includes(wardrobe[itemId]?.slot) || !Number.isInteger(colour) || colour < 0 || colour >= dyes.length) return 'Chưa đổi màu được món này.';
+  if (colour) wallet.dyes[itemId] = colour; else delete wallet.dyes[itemId];
+}
+
+/** Puts on a whole set and pays for what is still missing. Everything else comes off. */
+export function wearSet(wallet, name) {
+  if (!Object.hasOwn(sets, name)) return 'Bộ đồ không tồn tại.';
+  const price = setPrice(name, wallet.owned);
+  if (spendable(wallet) < price) return 'Bạn chưa đủ xu để mua phần còn thiếu của bộ này.';
+  wallet.coins -= price;
+  const { items } = sets[name];
+  wallet.owned.push(...items.filter(id => !wallet.owned.includes(id)));
+  wallet.outfit = Object.fromEntries(items.map(id => [wardrobe[id].slot, id]));
+}
+
+const isShelf = index => Number.isInteger(index) && index >= 0 && index < looksKept;
+/** Remembers what is worn now, with its colours. */
+export function keepLook(wallet, index) {
+  if (!isShelf(index)) return 'Không có ngăn này.';
+  const worn = Object.values(wallet.outfit);
+  if (!worn.length) return 'Mặc gì đó lên rồi hãy lưu nhé.';
+  while (wallet.looks.length <= index) wallet.looks.push(null);
+  wallet.looks[index] = { outfit: { ...wallet.outfit }, dyes: Object.fromEntries(worn.filter(id => wallet.dyes[id]).map(id => [id, wallet.dyes[id]])) };
+}
+export function wearLook(wallet, index) {
+  const look = isShelf(index) && wallet.looks[index];
+  if (!look) return 'Ngăn này còn trống.';
+  wallet.outfit = Object.fromEntries(Object.entries(look.outfit).filter(([, id]) => wallet.owned.includes(id)));
+  for (const id of Object.values(wallet.outfit)) if (look.dyes[id]) wallet.dyes[id] = look.dyes[id]; else delete wallet.dyes[id];
+}
+/** Hands over an item that cannot be bought. Returns it the first time only. */
+export function award(wallet, itemId) {
+  if (wallet.owned.includes(itemId)) return;
+  wallet.owned.push(itemId);
+  return wardrobe[itemId];
 }
 
 export function diceRound(round, now) {

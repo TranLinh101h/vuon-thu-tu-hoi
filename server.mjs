@@ -23,8 +23,8 @@ import { beachView, buildCastle, createBeach, updateBeach } from './beachside.mj
 import { kartsMotion } from './stalls.mjs';
 import { createHunt, huntEvent, huntView, updateHunt } from './hunting.mjs';
 import { racePace } from './public/park.mjs';
-import { accounts, diceRound, diceView, fundRound, rollDice, settleRound, wager, wear } from './economy.mjs';
-import { requiredCoins, spendable, market, nearMarket, wardrobe } from './public/market.mjs';
+import { accounts, diceRound, diceView, fundRound, rollDice, settleRound, wager, dye, keepLook, wear, wearLook, wearSet } from './economy.mjs';
+import { requiredCoins, spendable, market, nearMarket, outfitOf, wardrobe } from './public/market.mjs';
 const assetDirectory = new URL('./public/', import.meta.url);
 const assets = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
@@ -153,7 +153,7 @@ export function createGameServer({ lotoInterval = 4000, reconnectMs = 60000, bot
 
   const roster = room => [...room.players.values()].map(({ id, name, animal, x, y, input, facing, socket, castAt, fishCount, objectCount, wallet, carryingBucket, ride, behind, fun, boost, bow }) =>
     ({ id, name, animal, x: hundredth(x), y: hundredth(y), push: input.x || input.y ? { x: input.x, y: input.y } : undefined, sequence: input.sequence, facing, online: !!socket,
-      outfit: wallet.outfit, carrying: wallet.hand?.icon ?? (carryingBucket ? '🪣' : goodsCount(wallet) ? '🧺' : null), fishing: Boolean(castAt), fishCount, objectCount, ride: ride || undefined, behind: behind || undefined, fun: fun || undefined, boost: boost || undefined, bow: bow || undefined }));
+      outfit: outfitOf(wallet), carrying: wallet.hand?.icon ?? (carryingBucket ? '🪣' : goodsCount(wallet) ? '🧺' : null), fishing: Boolean(castAt), fishCount, objectCount, ride: ride || undefined, behind: behind || undefined, fun: fun || undefined, boost: boost || undefined, bow: bow || undefined }));
   const broadcast = (room, event) => {
     const text = JSON.stringify(event);
     for (const { socket } of room.players.values()) if (isOpen(socket)) socket.send(text);
@@ -614,8 +614,10 @@ export function createGameServer({ lotoInterval = 4000, reconnectMs = 60000, bot
         }
         const wallet = player.wallet;
         let notice;
-        if (message.mode === 'wear') {
-          const problem = wear(wallet, message.item);
+        const dressing = { wear: () => wear(wallet, message.item), dye: () => dye(wallet, message.item, message.dye), set: () => wearSet(wallet, message.set),
+          keep: () => keepLook(wallet, message.look), look: () => wearLook(wallet, message.look) };
+        if (Object.hasOwn(dressing, message.mode)) {
+          const problem = dressing[message.mode]();
           if (problem) return error(socket, problem);
         } else if (message.mode === 'remove' && Object.values(wardrobe).some(item => item.slot === message.slot)) {
           delete wallet.outfit[message.slot];

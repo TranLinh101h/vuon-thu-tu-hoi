@@ -222,10 +222,16 @@ body { background:#f1ecda; }
 #closet-items { display:grid; grid-template-columns:repeat(auto-fill,minmax(118px,1fr)); gap:9px; max-height:min(52dvh,430px); overflow:auto; padding:3px; }
 .closet-row { flex-direction:column; justify-content:space-between; gap:5px; padding:8px 6px; border:2px solid #e2cda0; border-radius:16px; background:linear-gradient(#fffdf5,#f7ebd0); }
 .closet-row.trying { border-color:#f0a53c; } .closet-row.worn { border-color:#7db15c; background:linear-gradient(#f8fff0,#dff0c8); }
-.closet-row .button { white-space:nowrap; padding-inline:8px; }
+.closet-row .button { white-space:nowrap; padding-inline:7px; max-width:100%; font-size:12.5px; }
 .preview-item { display:grid; justify-items:center; width:100%; padding:0; cursor:pointer; text-align:center; } .preview-item:hover { text-decoration:none; }
 .preview-item i { font-style:normal; font-size:32px; line-height:1.2; } .preview-item b { font-size:12px; line-height:1.2; min-height:2.4em; display:grid; align-items:center; }
 #closet-tabs { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:9px; }
+.closet-tools { display:flex; flex-wrap:wrap; align-items:center; gap:6px 14px; margin-bottom:8px; min-height:30px; }
+#closet-filter { display:flex; gap:4px; } #closet-filter[hidden], #closet-dyes[hidden] { display:none; } #closet-filter button { padding:4px 10px; font-size:12px; min-height:28px; }
+#closet-dyes { display:flex; align-items:center; gap:5px; font-size:12px; font-weight:700; color:#5b4a34; }
+.dye { width:26px; height:26px; padding:0; border:2px solid #fff; border-radius:50%; background:#fffdf5; box-shadow:0 0 0 1px #cdb98c; font-size:13px; line-height:1; cursor:pointer; } .dye[aria-pressed=true] { box-shadow:0 0 0 3px #7db15c; }
+.preview-item small { font-size:10.5px; font-weight:500; line-height:1.25; color:#7a6b50; } .closet-row .prize { white-space:normal; font-size:11px; line-height:1.2; }
+.look-buttons { display:flex; gap:4px; }
 .context-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:6px; }
 @media (max-width:760px) { .minimap { width:112px; border-width:3px; border-radius:15px; } }
 @media (orientation:landscape) and (max-height:550px) {
@@ -238,6 +244,7 @@ body { background:#f1ecda; }
   #map-places .button { flex:none; }
   #closet { padding:8px 12px; } .closet-layout { grid-template-columns:26% 1fr; margin-top:6px; } .mirror { align-self:start; padding-bottom:6px; }
   #closet-items { max-height:calc(100dvh - 125px); grid-template-columns:repeat(auto-fill,minmax(100px,1fr)); }
+  .closet-tools { margin-bottom:5px; min-height:0; } #closet-tabs { flex-wrap:nowrap; overflow-x:auto; margin-bottom:5px; } #closet-tabs button { flex:none; }
   .preview-item i { font-size:24px; } .preview-item b { min-height:1.2em; font-size:11px; }
   #seed-list { grid-template-columns:repeat(4,1fr); gap:6px; margin:6px 0; } .seed { padding:4px; } .seed i { font-size:24px; }
 }

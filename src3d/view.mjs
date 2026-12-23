@@ -3,6 +3,8 @@ import { botAnimals, closeActions, gardenActions, loveHouse, inSea, castSpot, po
 import { market, wardrobe } from '../public/market.mjs';
 import { loadLibrary } from './library.mjs';
 import { clock } from './materials.mjs';
+import { Buddy } from './buddy.mjs';
+import { buddies } from './costumes-new.mjs';
 import { Pet } from './pet.mjs';
 import { createScenery, focus } from './scenery.mjs';
 import { createWilds } from './wilds.mjs';
@@ -87,7 +89,7 @@ export async function createView({ canvas, overlay, stage, still }) {
   let view = { width: 900, height: 560 }, home = canvas.parentElement, inTable = false;
   let lost = false, count = 0;
   const eye = { x: 0, z: 0, distance: 17, ready: false };
-  const actors = new Map(), kids = new Map(), piles = new Map(), shots = new Map(), lines = new Map(), rides = new Map();
+  const actors = new Map(), kids = new Map(), piles = new Map(), shots = new Map(), lines = new Map(), rides = new Map(), pals = new Map();
   const point = new THREE.Vector3(), ray = new THREE.Raycaster(), floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   const lens = new THREE.Frustum(), looking = new THREE.Matrix4(), village = new THREE.Box3(new THREE.Vector3(-16, -1, -12), new THREE.Vector3(16, 6, 12));
   let drawn = [], clubs = 0, sight = reachOf(eye);
@@ -262,6 +264,18 @@ export async function createView({ canvas, overlay, stage, still }) {
     line.bob.position.copy(end);
   }
 
+  /** The companion of a player walks along, except where there is no room for it. */
+  function accompany(player, pet, delta, now, x, z, floor) {
+    const id = player.outfit?.friend;
+    let pal = pals.get(player.id);
+    if (pal && pal.id !== id) { pal.dispose(); pals.delete(player.id); pal = undefined; }
+    if (!Object.hasOwn(buddies, id ?? '')) return;
+    if (!pal) { pal = new Buddy(id, petScale); scene.add(pal.root); pals.set(player.id, pal); }
+    pal.root.visible = !player.behind && !player.ride && !player.seat;
+    pal.follow(delta, now, x, z, pet.turn ?? pet.heading, floor);
+    if (pal.root.visible) contact.add(pal.x, pal.z, .2, floor + .02);
+  }
+
   /** Puts the bicycle under its rider and turns the wheels by the distance covered. */
   function pedal(pet, player, x, z) {
     let bike = rides.get(player.id);
@@ -322,10 +336,13 @@ export async function createView({ canvas, overlay, stage, still }) {
     contact.begin();
     const alive = new Set(), fishing = new Set(), rolling = new Set();
     drawn = [];
+    // In a crowd only the nearest two friends keep every detail.
+    const own = players.find(player => player.id === identity) ?? { x: fromX(eye.x), y: fromZ(eye.z) }, away = player => Math.hypot(player.x - own.x, player.y - own.y);
+    const fine = new Set([own, ...players.filter(player => player !== own).sort((a, b) => away(a) - away(b)).slice(0, 2)]);
     for (const player of players) {
       alive.add(player.id);
       const pet = actor(actors, player.id, player.animal, { lite: modest && player.id !== identity }, petScale);
-      pet.simplify(quality[level].simple > (player.id === identity ? 1 : 0) || modest && player.id !== identity);
+      pet.simplify(quality[level].simple > (player.id === identity ? 1 : 0) || modest && player.id !== identity || !fine.has(player));
       const seat = player.seat && stool(tables[player.seat.kind], player.seat.index, tables[player.seat.kind].capacity);
       const x = toX(seat ? seat.x : player.x), z = toZ(seat ? seat.y : player.y);
       const act = actFor(player, frame), swims = act.kind === 'swim';
@@ -349,12 +366,14 @@ export async function createView({ canvas, overlay, stage, still }) {
       if (act.kind === 'ride') { rolling.add(player.id); pedal(pet, player, x, z); }
       if (player.ride === 'boat') { rolling.add(player.id); sail(pet, player, x, z, now); }
       if (rolling.has(player.id)) rides.get(player.id).root.visible = near;
+      if (!near || ride) { const pal = pals.get(player.id); if (pal) pal.root.visible = false; }
       if (!near) { drawn.push({ player, x, z, height }); continue; }
       if (ride) { drawn.push({ player, x: ride.position.x, z: ride.position.z, height: ride.position.y, hits: ride.hits }); continue; }
       if (!swims && !inSea(player)) contact.add(x, z, act.kind === 'ride' ? .7 : .46 - pet.lift * .2);
       else if (swims && player.speed > .1 && (pet.dustAt ?? 0) < now) { pet.dustAt = now + 170; effects.burst(x, .1, z, ['#ffffff', '#c8f0ff'], 3); }
       if (player.fishing) { fishing.add(player.id); fishingLine(pet, player, now); }
       if (!swims && !player.behind && player.ride !== 'boat' && player.speed > .5 && (pet.dustAt ?? 0) < now) { pet.dustAt = now + 190; effects.dust(x, z); }
+      accompany(player, pet, delta, now, x, z, swims ? -.3 : 0);
       drawn.push({ player, x, z, height: act.kind === 'ride' ? saddles.driver.up : height });
     }
     for (const { player } of drawn) if (player.behind) perch(player);
@@ -378,7 +397,7 @@ export async function createView({ canvas, overlay, stage, still }) {
       pet.update(delta, now, { kind: 'whee', time: now, driving: true });
       drawn.push({ player: { id: car.id, name: car.name, bot: true }, x: ride.position.x, z: ride.position.z, height: ride.position.y, hits: car.hits });
     }
-    sweep(actors, alive);
+    sweep(actors, alive); sweep(pals, alive);
     const small = new Set();
     for (const child of frame.children) {
       small.add(child.id);
@@ -410,9 +429,9 @@ export async function createView({ canvas, overlay, stage, still }) {
       if (gesture.action === 'bonk' && gesture.pose.hit && clubs + 200 < now) { clubs = now; effects.burst(toX(gesture.pose.target.x), 1.2, toZ(gesture.pose.target.y), ['#ffe27a', '#fff6d5', '#ffb24d'], 7); }
     }
     if (!still.matches && Math.abs(eye.x) < 13 && Math.abs(eye.z) < 9 && Math.random() < delta * 5) effects.petal(eye.x + (Math.random() - .3) * 14, 5, eye.z + (Math.random() - .6) * 9);
-    const own = players.find(player => player.id === identity);
-    hunting.update(delta, now, frame.time, eye, frame.hunt, own);
-    creatures.update(delta, now, frame.time, eye, own, contact, frame.hunt, (id, time) => {
+    const self = players.find(player => player.id === identity);
+    hunting.update(delta, now, frame.time, eye, frame.hunt, self);
+    creatures.update(delta, now, frame.time, eye, self, contact, frame.hunt, (id, time) => {
       if (!hunting.returned(id, time)) return false;
       const beast = creatures.list.find(entry => entry.id === id);
       hunting.puff(toX(beast.x), toZ(beast.y));
@@ -556,7 +575,7 @@ export async function createView({ canvas, overlay, stage, still }) {
       return entry && project(entry.x, entry.height + .8, entry.z);
     },
     clear() {
-      for (const map of [actors, kids]) sweep(map, new Set());
+      for (const map of [actors, kids, pals]) sweep(map, new Set());
       for (const bike of rides.values()) bike.dispose();
       rides.clear();
       for (const { mesh } of piles.values()) mesh.removeFromParent();
@@ -587,6 +606,8 @@ export async function createView({ canvas, overlay, stage, still }) {
   /** Clothes have shaders of their own. They are made ready one by one while the game already runs. */
   function prepareClothes() {
     const waiting = Object.entries(wardrobe).filter(([, { slot }]) => slot === 'top' || slot === 'pants');
+    // One sewn piece: its shader serves every other one.
+    waiting.push(['party', wardrobe.party]);
     const model = new Pet(library, 'corgi', { lite: true });
     const next = () => {
       const [id, { slot }] = waiting.pop();
@@ -633,6 +654,7 @@ function createPortraits(library) {
   sun.position.set(-3, 5, 6);
   const camera = new THREE.PerspectiveCamera(22, 1, .1, 40);
   const jobs = new Map(), pets = new Map();
+  let pal;
   return {
     /** target: 2D canvas. options: animal, outfit, act, turn, live (repaint every frame), when. null stops it. */
     set(target, options) { if (options) jobs.set(target, Object.assign(options, { fresh: true })); else jobs.delete(target); },
@@ -650,6 +672,9 @@ function createPortraits(library) {
         }
         for (const other of pets.values()) other.root.visible = other === pet;
         pet.dress(job.outfit);
+        const friend = Object.hasOwn(buddies, job.outfit?.friend ?? '') ? job.outfit.friend : undefined;
+        if (pal?.id !== friend) { pal?.dispose(); pal = friend && new Buddy(friend, 1); if (pal) scene.add(pal.root); }
+        if (pal) { pal.root.visible = !job.close; Object.assign(pal, { x: .62, z: .5, floor: 0, heading: -.2 }); pal.pose((job.live ? frame.now : 1500) / 1000); }
         pet.heading = job.turn?.(frame.now) ?? .22;
         const steps = job.live ? 1 : 40;
         for (let i = 0; i < steps; i++) pet.update(job.live ? frame.delta : .03, job.live ? frame.now : 1500, job.act?.(frame.now) ?? {});

@@ -1,4 +1,4 @@
-import { market, wardrobe } from './market.mjs';
+import { dyes, market, wardrobe } from './market.mjs';
 import { closeActions, gardenActions, height, loveHouse, pond, tables, trees, width } from './world.mjs';
 
 const illustrations = {};
@@ -75,6 +75,8 @@ const coats = {
   fox: ['#d97848','#783e34'], panda: ['#f2eddf','#374442'], duck: ['#f0ce64','#d98746'],
   squirrel: ['#bd8059','#82503e'],
 };
+/** The colour of a worn item with its dye. */
+const tinted = (outfit, slot) => wardrobe[outfit[slot]] && (dyes[outfit.dye?.[slot]] ?? wardrobe[outfit[slot]].color);
 const walkRows = { rabbit: 0, cat: 1, fox: 2 };
 const reduceMotion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
 
@@ -89,15 +91,16 @@ function drawWalkingPet(ctx, row, stride, outfit, time) {
   ctx.scale(1 - rhythm * .012, 1 + rhythm * .018);
   ctx.drawImage(atlas, Math.floor(phase) * cell, row * cell, cell, cell, -29, -53, 58, 55);
   const top = wardrobe[outfit.top], pants = wardrobe[outfit.pants];
-  if (pants) ellipse(ctx, 10, -10, 7, 3, pants.color);
+  if (pants) ellipse(ctx, 10, -10, 7, 3, tinted(outfit, 'pants'));
   if (top) {
-    polygon(ctx, [[-3,-18],[9,-19],[16,-11],[8,-8],[-1,-11]], top.color);
+    polygon(ctx, [[-3,-18],[9,-19],[16,-11],[8,-8],[-1,-11]], tinted(outfit, 'top'));
     ellipse(ctx, 7, -15, 1.4, 1.4, '#ffefd8');
   }
   ctx.textAlign = 'center';
   if (outfit.back) {ctx.font = '17px system-ui'; ctx.fillText(wardrobe[outfit.back]?.icon ?? '', row === 0 ? 0 : -19, -14);}
   if (outfit.eyes) {ctx.font = '16px system-ui'; ctx.fillText(wardrobe[outfit.eyes]?.icon ?? '', -8, -24);}
   if (outfit.hat) {ctx.font = '17px system-ui'; ctx.fillText(wardrobe[outfit.hat]?.icon ?? '', -5, row === 0 ? -38 : -34);}
+  if (outfit.friend) {ctx.font = '13px system-ui'; ctx.fillText(wardrobe[outfit.friend]?.icon ?? '', 24, 2);}
 }
 
 export function drawAnimal(ctx, x, y, animal, direction = 1, scale = 1, stride = 0, outfit = {}, time = 0) {
@@ -118,7 +121,7 @@ export function drawAnimal(ctx, x, y, animal, direction = 1, scale = 1, stride =
     const footX = side * 5 + swing * 5;
     const footY = -1 - Math.max(0, swing) * 3;
     path(ctx, [[side*5,-14],[side*5,-9],[footX,-7],[footX,footY-2]], 5.7, shade);
-    ellipse(ctx, footX+1, footY, animal === 'duck' ? 5 : 3.8, 2.5, shade);
+    ellipse(ctx, footX+1, footY, animal === 'duck' ? 5 : outfit.shoes ? 4.6 : 3.8, outfit.shoes ? 3 : 2.5, tinted(outfit, 'shoes') ?? shade);
   }
   ctx.translate(0, -Math.abs(stride)*1.5 + Math.sin(time/630)*.55);
   if (['fox','squirrel','cat','corgi'].includes(animal)) {
@@ -127,11 +130,11 @@ export function drawAnimal(ctx, x, y, animal, direction = 1, scale = 1, stride =
     if (animal === 'fox') ellipse(ctx,-16,-21+stride*2,3.8,3.6,cream);
   }
   const top = wardrobe[outfit.top], pants = wardrobe[outfit.pants];
-  ellipse(ctx, 0,-16,9.4,11.8,top?.color ?? coat);
+  ellipse(ctx, 0,-16,9.4,11.8,tinted(outfit, 'top') ?? coat);
   ellipse(ctx, 1,-16,5,7,top ? '#ffffff52' : cream);
   if (pants) {
-    ellipse(ctx,0,-10,9,4,pants.color);
-    for (const side of [-1,1]) ellipse(ctx,side*5,-8,4,3.5,pants.color);
+    ellipse(ctx,0,-10,9,4,tinted(outfit, 'pants'));
+    for (const side of [-1,1]) ellipse(ctx,side*5,-8,4,3.5,tinted(outfit, 'pants'));
     if (outfit.pants === 'polka') for (const dx of [-5,1,5]) ellipse(ctx,dx,-10,1,1,cream);
   }
   for (const side of [-1,1]) {
@@ -177,6 +180,7 @@ export function drawAnimal(ctx, x, y, animal, direction = 1, scale = 1, stride =
   if (outfit.back) {ctx.font='17px system-ui';ctx.fillText(wardrobe[outfit.back]?.icon ?? '',-18,-14);}
   if (outfit.eyes) {ctx.font='15px system-ui';ctx.fillText(wardrobe[outfit.eyes]?.icon ?? '',2,-25);}
   if (outfit.hat) {ctx.font='18px system-ui';ctx.fillText(wardrobe[outfit.hat]?.icon ?? '',0,-36);}
+  if (outfit.friend) {ctx.font='13px system-ui';ctx.fillText(wardrobe[outfit.friend]?.icon ?? '',-22,2);}
   ctx.restore();
 }
 
