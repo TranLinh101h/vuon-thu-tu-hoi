@@ -1,5 +1,6 @@
 import { above, airLeft, airRate, below, chest, chestCoins, chestReach, chestWait, chestWindow, flipperPace, isDeep, jellies, jellyAt, mostAir, stingPace, stingReach, stingTime, swimmerAt, swimmers } from './public/deep.mjs';
 import { goods } from './public/farm.mjs';
+import { isPeak, ropePace } from './public/peak.mjs';
 import { bounds, canSail, inSea, openPosition } from './public/world.mjs';
 import { award } from './economy.mjs';
 import { discover, put } from './farming.mjs';
@@ -77,6 +78,7 @@ function openChest(room, player, now) {
 /** How much faster or slower than usual this player gets about. */
 export function paceOf(player, now) {
   if (player.fun) return 1;
+  if (isPeak(player)) return player.roped ? ropePace : 1;
   const wet = isDeep(player) || inSea(player) && player.ride !== 'boat';
   return (wet && player.wallet.outfit.shoes === 'flippers' ? flipperPace : 1) * (now < player.stungUntil ? stingPace : 1);
 }

@@ -221,4 +221,4 @@ export function quitFun(room, player, forGood) {
   release(room, player, kind);
 }
 /** How a player moves now: the pace of the race track, or nothing while an attraction holds them. */
-export const heldBy = player => Boolean(player.fun && !player.fun.free);
+export const heldBy = player => Boolean(player.trip || player.fun && !player.fun.free);

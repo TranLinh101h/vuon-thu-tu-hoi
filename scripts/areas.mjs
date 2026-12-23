@@ -1,4 +1,5 @@
 import { crops, sow } from '../public/farm.mjs';
+import { gate, launch, rideAt, slopes } from '../public/peak.mjs';
 import { sets, wardrobe } from '../public/market.mjs';
 import { animals } from '../public/world.mjs';
 import { openStage, quietFrame } from './stage.mjs';
@@ -15,6 +16,10 @@ const inBeds = Object.keys(crops).filter(id => crops[id].place !== 'tree');
 /** Every field sown with something else in every bed. */
 const harvest = time => ({ taken: {}, fields: animals.map((_, field) => ({ id: field ? 'p' + field : 'me', field, beds: [...Array.from({ length: 9 }, (_, bed) => ripe(inBeds[(field * 9 + bed) % inBeds.length], time)), ripe('orange', time), ripe('mango', time)], open: 9, sprinklers: [0, 1, 2, 3], scarecrow: true })) });
 
+/** Every glider that can be in the air at once. */
+const gliders = time => friends(launch.x, launch.y).map((friend, i) => { const trip = { kind: 'glide', at: time - 6900 - i * 700 }, { x, y, vx, vy } = rideAt(trip, time); return { ...friend, x, y, vx, vy, trip }; });
+const wall = slopes[1];
+
 /** name: what the players and the rest of the frame look like. */
 export const areas = {
   'Vườn nhà': () => ({ players: friends(450, 280) }),
@@ -29,6 +34,13 @@ export const areas = {
   'Rạn san hô': () => ({ players: friends(200, 8230) }),
   'Rừng tảo bẹ': () => ({ players: friends(1640, 8330) }),
   'Xác tàu đắm': () => ({ players: friends(2640, 8330) }),
+  'Cổng núi': () => ({ players: friends(gate.x, gate.y + 60) }),
+  'Trại chân núi': () => ({ players: friends(560, -5440) }),
+  'Suối nước nóng': () => ({ players: friends(610, -6330) }),
+  'Vách đá': () => ({ players: friends((wall.wall[0] + wall.wall[1]) / 2, (wall.from + wall.to) / 2), peak: { ropes: slopes.map((slope, i) => ({ id: 'p' + (i + 1), slope: i, x: slope.wall[0] + 140 })), flag: null, scores: [] } }),
+  'Hang pha lê': () => ({ players: friends(960, -7240) }),
+  'Đỉnh núi': () => ({ players: friends(530, -7960), peak: { ropes: [], flag: { id: 'me', name: 'corgi' }, scores: [] } }),
+  'Dù bay về làng': ({ time }) => ({ players: gliders(time) }),
 };
 
 /** Opens the 3D view and returns a function that draws one area and tells what it cost. */

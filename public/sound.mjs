@@ -51,13 +51,16 @@ export const songs = {
   wreck: { bpm: 84, style: 'tiptoe', lead: 'marimba', second: 'bell', chords: 'Dm Am Dm Gm Dm Bb A Dm  Bb F Gm Dm Bb Gm A Dm',
     tune: 'D5 - . F5 A5 - . . | E5 - . C5 A4 - . . | D5 F5 A5 - . F5 D5 . | G5 - . D5 Bb4 - . . | A5 - . D5 F5 - . . | D5 - F5 . Bb5 - A5 . | C#5 - E5 . A5 - . . | D5 - . . D5 - . . |' +
       'Bb5 - . F5 D5 - . . | A5 - . F5 C5 - . . | G5 Bb5 - . A5 G5 . . | F5 - A5 . D5 - . . | F5 - Bb5 . A5 . F5 . | G5 - . Bb4 D5 - . . | E5 - C#5 . A4 - . . | D5 - - - . . . .' },
+  peak: { bpm: 98, style: 'waltzy', lead: 'flute', second: 'whistle', chords: 'G D Em C G D C D  Em Bm C G Am D G G',
+    tune: 'D5 - G5 - B5 - A5 G5 | A5 - F#5 - D5 - . . | E5 - G5 - B5 - G5 E5 | C5 - E5 - G5 - . . | B5 - D6 - B5 - G5 - | A5 - D6 - A5 F#5 . . | E5 - G5 - C6 - B5 G5 | A5 - - - . . . . |' +
+      'G5 - B5 - E5 - G5 - | F#5 - B5 - D5 - . . | E5 - C6 - B5 - A5 - | G5 - D5 - B4 - . . | C5 - E5 - A5 - G5 E5 | D5 - F#5 - A5 - . . | B5 - A5 G5 D5 - B4 - | G5 - - - . . . .' },
   table: { bpm: 132, style: 'swing', lead: 'marimba', second: 'whistle', chords: 'C Am Dm G C Am Dm G  F F C A Dm G C G',
     tune: 'E5 . G5 A5 . G5 E5 . | C5 . E5 G5 . E5 C5 . | D5 . F5 A5 . F5 D5 . | B4 . D5 G5 . . . . | E5 G5 . C6 . A5 G5 . | E5 . C5 E5 . A5 . . | F5 A5 . G5 F5 . D5 . | G5 . F5 D5 . B4 . . |' +
       'A5 . C6 A5 . F5 A5 . | A5 G5 F5 . C5 . . . | G5 . C6 G5 . E5 G5 . | C#5 E5 A5 . . G5 . . | F5 . A5 F5 . D5 F5 . | B4 D5 F5 . G5 . . . | E5 . C5 . G4 . C5 . | C5 - . . G4 . B4 .' },
 };
 
 /** Areas that borrow the song of another one. */
-const alike = { kelp: 'reef' };
+const alike = { kelp: 'reef', camp: 'peak', spring: 'peak', cave: 'mushroom', summit: 'peak' };
 
 const loudness = { music: .5, fx: 1.25 };
 /** Plays everything into `ctx`, which can also be an OfflineAudioContext. */
@@ -221,6 +224,9 @@ export function createSynth(ctx, output = ctx.destination) {
     lose: v => { [392, 370, 349, 311].forEach((f, i) => tone({ at: ctx.currentTime + i * .17, from: f, to: f * .96, length: i === 3 ? .5 : .16, volume: .11 * v, type: 'triangle', wobble: i === 3 ? 9 : 0 })); },
     oops: v => { tone({ from: 330, to: 250, length: .11, volume: .11 * v, type: 'triangle' }); tone({ at: ctx.currentTime + .11, from: 250, to: 190, length: .14, volume: .11 * v, type: 'triangle' }); },
     paddle: v => { noise({ from: 420, to: 760, length: .2, volume: .1 * v, q: .9, type: 'lowpass' }); for (let i = 0; i < 2; i++) tone({ at: ctx.currentTime + .05 + i * .07, from: some(420, 700), to: some(900, 1400), length: .06, volume: .05 * v }); },
+    snow: v => { noise({ from: some(1500, 2100), to: 700, length: .09, volume: .15 * v, q: .9 }); noise({ at: ctx.currentTime + .03, from: some(3200, 4200), length: .04, volume: .06 * v, q: 1.4 }); },
+    grab: v => { noise({ from: some(700, 1000), length: .05, volume: .15 * v, q: 1.6 }); tone({ from: some(170, 230), to: 120, length: .05, volume: .1 * v }); },
+    wind: v => { noise({ from: 380, to: 900, length: 1.6, volume: .1 * v, q: 1.8, attack: .6 }); noise({ at: ctx.currentTime + .9, from: 800, to: 320, length: 1.5, volume: .08 * v, q: 1.8, attack: .4 }); },
     bubbles: v => { for (let i = 0; i < 7; i++) tone({ at: ctx.currentTime + i * some(.06, .11), from: some(300, 800), to: some(900, 1700), length: .07, volume: .05 * v }); },
     whale: v => { tone({ from: 190, to: 310, length: 1.1, volume: .07 * v, attack: .3, wobble: 8 }); tone({ at: ctx.currentTime + 1, from: 310, to: 150, length: 1.3, volume: .07 * v, attack: .1, wobble: 12 }); },
     bird: v => { const f = some(1900, 2900); for (let i = 0, count = 2 + Math.floor(Math.random() * 4); i < count; i++) tone({ at: ctx.currentTime + i * .13, from: f * some(.9, 1.1), to: f * some(1.15, 1.45), length: .085, volume: .028 * v }); },
@@ -305,6 +311,7 @@ export function createSound({ store = localStorage, changed = () => {} } = {}) {
       if (now < natureAt) return;
       natureAt = now + 2600 + Math.random() * 5200;
       if (['reef', 'kelp', 'wreck'].includes(area)) play(Math.random() < (area === 'wreck' ? .4 : .15) ? 'whale' : 'bubbles');
+      else if (['camp', 'spring', 'cave', 'summit'].includes(area)) play(area === 'camp' && Math.random() < .7 ? 'bird' : 'wind');
       else if (nearWater && Math.random() < .6) play('frog');
       else play(area === 'mushroom' || area === 'savanna' && Math.random() < .5 ? 'cricket' : 'bird');
     },

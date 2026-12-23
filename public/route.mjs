@@ -1,4 +1,4 @@
-import { inSea, paces, slide } from './world.mjs';
+import { effort, slide } from './world.mjs';
 
 /** Smallest-first queue for the route search. */
 function createHeap() {
@@ -44,7 +44,7 @@ export function walkRoute(origin, destination, reach) {
     for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1]]) {
       const i = point.i + dx, j = point.j + dy, key = i + ',' + j;
       if (done.has(key)) continue;
-      const x = origin.x + i * step, y = origin.y + j * step, length = Math.hypot(dx, dy) * step, walked = point.walked + length * (inSea({ x, y }) ? 1 / paces.swim : 1);
+      const x = origin.x + i * step, y = origin.y + j * step, length = Math.hypot(dx, dy) * step, walked = point.walked + length * effort({ x, y });
       if (walked >= (best.get(key) ?? Infinity)) continue;
       const reached = slide(point, x - point.x, y - point.y);
       if (Math.hypot(x - reached.x, y - reached.y) > .01) continue;
@@ -59,12 +59,13 @@ export function walkRoute(origin, destination, reach) {
 export function straighten(origin, route) {
   const clear = (from, to) => {
     const length = Math.hypot(to.x - from.x, to.y - from.y), steps = Math.ceil(length / 6);
-    const wet = inSea(from) || inSea(to);
+    // No short cuts through water or over a wall.
+    const most = Math.max(effort(from), effort(to));
     let point = from;
     for (let i = 1; i <= steps; i++) {
       const next = { x: from.x + (to.x - from.x) * i / steps, y: from.y + (to.y - from.y) * i / steps };
       const reached = slide(point, next.x - point.x, next.y - point.y);
-      if (!wet && inSea(next)) return false;
+      if (effort(next) > most) return false;
       if (Math.hypot(reached.x - next.x, reached.y - next.y) > .5) return false;
       point = next;
     }

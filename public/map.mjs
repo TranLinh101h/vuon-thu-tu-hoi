@@ -1,10 +1,11 @@
 import { boulders, chest, depth, jellies, ship, vents } from './deep.mjs';
 import { shoreline } from './ground.mjs';
+import { crags, exit, flag, gate, grotto, holds, launch, pool, scope, sledPath, sledge, slopes, stall, tents, terraces } from './peak.mjs';
 import { attractions, hut, barn, bounds, fields, gates, height, inSea, island, lake, loveHouse, pier, pond, regionAt, regions, tables, track, trackPoint, trails, trees, width, woods, zoneOf } from './world.mjs';
 import { market } from './market.mjs';
 
 const treeColors = { pine: '#3f8a58', bamboo: '#7ab84e', maple: '#e4703a', shroom: '#e4574d', acacia: '#9ab14e', leafy: '#6fae4b', palm: '#58b26a' };
-let land, sea;
+let land, sea, hill;
 
 /** An empty picture of a part of the world, ready to be painted in its coordinates. */
 function blank({ left, top, right, bottom }) {
@@ -75,11 +76,38 @@ function seaPicture() {
   return sea;
 }
 
+/** The mountain from above: terraces, walls with their holds, trails and the sled run. */
+function hillPicture() {
+  if (hill) return hill;
+  const { box } = areas.peak, ctx = blank(box);
+  hill = ctx.canvas;
+  ctx.fillStyle = '#8d8793'; ctx.fillRect(box.left, box.top, box.right - box.left, box.bottom - box.top);
+  Object.values(terraces).forEach(({ from, to, left, right }, i) => {
+    ctx.fillStyle = ['#a5cf86', '#d3e3d6', '#e3ecf8', '#ffffff'][i];
+    ctx.beginPath(); ctx.roundRect(left - 20, to, right - left + 40, from - to, 40); ctx.fill();
+  });
+  const line = (points, color, wide) => { ctx.strokeStyle = color; ctx.lineWidth = wide; ctx.lineCap = ctx.lineJoin = 'round'; ctx.beginPath(); points.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke(); };
+  const dot = (x, y, r, color) => { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); };
+  slopes.forEach(({ from, to, wall, trail, ledges }, i) => {
+    ctx.fillStyle = '#756c78'; ctx.fillRect(wall[0], to, wall[1] - wall[0], from - to);
+    ctx.fillStyle = '#d9d3dd'; for (const [x, y] of ledges) ctx.fillRect(x - 74, y - 13, 148, 26);
+    for (const { x, y } of holds[i]) dot(x, y, 10, '#ffb45e');
+    line(trail, '#8a6b45', 58); line(trail, '#f0d9a6', 42);
+  });
+  line(sledPath, '#ffffff', 74); line(sledPath, '#a9dcf7', 44);
+  ctx.fillStyle = '#5fcfd3'; ctx.strokeStyle = '#8f8790'; ctx.lineWidth = 14; ctx.beginPath(); ctx.ellipse(pool.x, pool.y, pool.rx, pool.ry, 0, 0, 7); ctx.fill(); ctx.stroke();
+  for (const { x, y, r, tree } of crags) dot(x, y, r * 1.2, tree ? '#4b8f6d' : '#9a93a0');
+  for (const { x, y, r } of tents) dot(x, y, r * .8, '#f0704f');
+  for (let i = 0; i < 9; i++) { const a = Math.PI * (1.05 + i / 8 * .9); dot(grotto.x + Math.cos(a) * grotto.r, grotto.y + Math.sin(a) * grotto.r * .62, 26, ['#b79aff', '#8fd8ff', '#ff9ddb'][i % 3]); }
+  return hill;
+}
+
 export const landmarks = [
   ...Object.entries(regions).filter(([id, { zone }]) => id !== 'village' && !zone).map(([id, { label, icon, x, y }]) => ({ id, label, icon, x, y, reach: 70 })),
   { id: 'market', label: 'Quầy hàng', icon: '🏪', x: market.x, y: market.y, reach: 70 },
   { id: 'house', label: 'Nhà tình yêu', icon: '💕', x: loveHouse.x, y: loveHouse.doorY, reach: 50 },
   { id: 'hut', label: hut.label, icon: hut.icon, x: hut.x, y: hut.y, reach: 60 },
+  { id: 'gate', label: 'Cổng núi', icon: '🏔️', x: gate.x, y: gate.y + 40, reach: 45 },
   { id: 'dive', label: 'Điểm lặn', icon: '🤿', x: pier.x + 170, y: pier.bottom + 90, reach: 60 },
   { id: 'lake', label: 'Hồ lớn', icon: '🎣', x: lake.x + lake.rx + 40, y: lake.y, reach: 50 },
 ];
@@ -92,6 +120,9 @@ const areas = {
   land: { box: bounds, back: '#7fae6c', picture: landPicture, marks: landmarks, spots },
   deep: { box: { left: bounds.left, right: bounds.right, top: depth + 1640, bottom: depth + 2760 }, back: '#3f8fb0', picture: seaPicture, spots: [],
     marks: [...Object.entries(regions).filter(([, { zone }]) => zone === 'deep').map(([id, { label, icon, x, y }]) => ({ id, label, icon, x, y, reach: 90 })), { id: 'chest', label: 'Rương kho báu', icon: '🎁', x: chest.x, y: chest.y, reach: 80 }] },
+  peak: { box: { left: -760, right: 1660, top: -8260, bottom: -5190 }, back: '#8d8793', picture: hillPicture, spots: [],
+    marks: [...Object.entries(regions).filter(([, { zone }]) => zone === 'peak').map(([id, { label, icon, x, y }]) => ({ id, label, icon, x, y, reach: 70 })), { id: 'stall', label: 'Quầy đồ leo', icon: '🥾', x: stall.x, y: stall.y, reach: 60 }, { id: 'exit', label: 'Lối về vườn', icon: '🏡', x: exit.x, y: exit.y - 20, reach: 50 },
+      { id: 'flag', label: 'Cột cờ', icon: '🚩', x: flag.x, y: flag.y, reach: 50 }, { id: 'scope', label: 'Ống nhòm', icon: '🔭', x: scope.x, y: scope.y, reach: 50 }, { id: 'launch', label: 'Dù lượn', icon: '🪂', x: launch.x, y: launch.y, reach: 50 }, { id: 'sledge', label: 'Máng trượt', icon: '🛷', x: sledge.x, y: sledge.y, reach: 50 }] },
 };
 /** The places on the map of the zone around this point. */
 export const placesAt = point => areas[zoneOf(point)].marks;
@@ -142,7 +173,7 @@ export function drawMini(canvas, state) {
   if (zone === 'land' && (Math.abs(state.x - regions.village.x) > 560 || Math.abs(state.y - regions.village.y) > 400)) marks.push({ icon: '🏡', ...regions.village });
   for (const mark of marks) {
     const x = px(mark.x), y = py(mark.y), cx = Math.max(edge, Math.min(w - edge, x)), cy = Math.max(edge, Math.min(h - edge, y)), out = Math.hypot(cx - x, cy - y) > 1;
-    if (out && (mark.near || ['market', 'house', 'hut', 'dive'].includes(mark.id))) continue;
+    if (out && (mark.near || ['market', 'house', 'hut', 'dive', 'stall', 'flag', 'scope', 'sledge'].includes(mark.id))) continue;
     ctx.globalAlpha = out ? .88 : 1;
     const picture = sticker(mark.icon, size, w / 160);
     ctx.drawImage(picture, cx - picture.width / 2, cy - picture.height / 2);
@@ -153,6 +184,7 @@ export function drawMini(canvas, state) {
 }
 
 /** Large map of everything. Returns a function that turns a point of the canvas into a place on the land. */
+// The mountain is tall and narrow: only icons fit, and the buttons next to it carry the names.
 export function drawWhole(canvas, state) {
   const zone = zoneOf(state), { box, marks, spots, picture } = areas[zone], wide = box.right - box.left, tall = Math.round(canvas.width * (box.bottom - box.top) / wide);
   if (canvas.height !== tall) canvas.height = tall;
@@ -173,9 +205,9 @@ export function drawWhole(canvas, state) {
     ctx.fillStyle = ink; ctx.fillText(text, left + wide / 2, y + size * .06);
   };
   for (const { x, y, icon } of spots) plate(icon, px(x), py(y), w / 58, '#fffbe9ee', '#54412f');
-  for (const { x, y, icon, label } of zone === 'land' ? [...marks, { ...regions.village, y: 60 }] : marks) plate(icon + ' ' + label, px(x), py(y), w / 52, '#fffbe9ee', '#54412f');
+  for (const { x, y, icon, label } of zone === 'land' ? [...marks, { ...regions.village, y: 60 }] : marks) plate(zone === 'peak' ? icon : icon + ' ' + label, px(x), py(y), w / (zone === 'peak' ? 30 : 52), '#fffbe9ee', '#54412f');
   if (state.field) plate('⭐ Vườn của bạn', px(state.field.x), py(state.field.y), w / 62, '#ffd75eee', '#5b4317');
-  for (const { x, y, name } of state.others) { person(ctx, px(x), py(y), w / 110); plate(name, px(x), py(y) - w / 42, w / 72, '#4a90e2ee', '#ffffff'); }
-  person(ctx, px(state.x), py(state.y), w / 80, true, state.heading);
+  for (const { x, y, name } of state.others) { person(ctx, px(x), py(y), w / (zone === 'peak' ? 60 : 110)); plate(name, px(x), py(y) - w / (zone === 'peak' ? 24 : 42), w / (zone === 'peak' ? 38 : 72), '#4a90e2ee', '#ffffff'); }
+  person(ctx, px(state.x), py(state.y), w / (zone === 'peak' ? 44 : 80), true, state.heading);
   return (x, y) => ({ x: x / k + box.left, y: y / k + box.top });
 }

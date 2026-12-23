@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { botAnimals, closeActions, gardenActions, loveHouse, inSea, castSpot, poopDuration, tables } from '../public/world.mjs';
+import { botAnimals, closeActions, gardenActions, loveHouse, inSea, castSpot, poopDuration, tables, zoneOf } from '../public/world.mjs';
 import { market, wardrobe } from '../public/market.mjs';
 import { loadLibrary } from './library.mjs';
 import { clock } from './materials.mjs';
@@ -19,11 +19,13 @@ import { createBike, saddles } from './bikes.mjs';
 import { afloat, boatSeats, createBeachScene, createBoat } from './beach.mjs';
 import { above, chest, isDeep } from '../public/deep.mjs';
 import { createDeep } from './deep.mjs';
+import { exit, flag, gate, gripLeft, inPool, isPeak, launch, onWall, rideAt, scope, sledge, slopes, stall, surfaceAt, unfold } from '../public/peak.mjs';
+import { createCraft, createGate, createPeak } from './peak.mjs';
 import { createFinds } from './finds.mjs';
 import { createHunting } from './hunt.mjs';
 import { createPark } from './park.mjs';
 import { createPacer } from './pacer.mjs';
-import { childScale, fromX, fromZ, petScale, stool, toX, toZ, unit } from './layout.mjs';
+import { childScale, fromX, fromZ, petScale, stand, stool, toX, toZ, unit } from './layout.mjs';
 
 /**
  * pixels: most that are drawn per frame, in millions, so that large and very sharp screens stay fluent too.
@@ -83,10 +85,12 @@ export async function createView({ canvas, overlay, stage, still }) {
   const park = createPark(library, land, effects);
   const hunting = createHunting(library, land, items, effects);
   const beach = createBeachScene(land, effects);
-  const finds = createFinds(library, scene, () => 0);
+  const finds = createFinds(library, scene);
   const labels = createLabels(overlay);
   /** Built on the first visit, or before that in a quiet moment. */
-  let deep, zone = 'land';
+  let deep, peak, zone = 'land';
+  const peakWorld = () => peak ??= createPeak(scene, { detail: modest ? .6 : 1 });
+  createGate(land);
   const deepWorld = () => deep ??= createDeep(scene, { detail: modest ? .6 : 1 });
   const vendor = new Pet(library, 'panda', { seed: 3, lite: true });
   vendor.root.scale.setScalar(petScale); vendor.root.position.set(toX(market.x), .4, toZ(market.y) - .72);
@@ -99,8 +103,8 @@ export async function createView({ canvas, overlay, stage, still }) {
 
   let view = { width: 900, height: 560 }, home = canvas.parentElement, inTable = false;
   let lost = false, count = 0;
-  const eye = { x: 0, z: 0, distance: 17, ready: false };
-  const actors = new Map(), kids = new Map(), piles = new Map(), shots = new Map(), lines = new Map(), rides = new Map(), pals = new Map();
+  const eye = { x: 0, y: 0, z: 0, distance: 17, ready: false };
+  const actors = new Map(), kids = new Map(), piles = new Map(), shots = new Map(), lines = new Map(), rides = new Map(), pals = new Map(), crafts = new Map(), falls = new Map();
   const point = new THREE.Vector3(), ray = new THREE.Raycaster(), floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   const lens = new THREE.Frustum(), looking = new THREE.Matrix4(), village = new THREE.Box3(new THREE.Vector3(-16, -1, -12), new THREE.Vector3(16, 6, 12));
   let drawn = [], clubs = 0, sight = reachOf(eye);
@@ -161,19 +165,21 @@ export async function createView({ canvas, overlay, stage, still }) {
   }
 
   const gaze = new THREE.Vector3(), tilt = new THREE.Vector3(0, 1, 0), level3 = new THREE.Vector3(0, 1, 0);
-  function follow(delta, focusOn, close) {
+  function follow(delta, focusOn, close, quick = 1) {
     if (eye.filming) { Object.assign(eye, { filming: false, ready: false, reach: undefined, tilt: 0 }); camera.fov = 30; camera.updateProjectionMatrix(); }
     const roomy = view.height > 520;
     const base = focusOn ? (roomy ? 15 : 11.2) : 20;
     const distance = close ? base * .7 : base;
-    const x = focusOn ? focusOn.x : Math.sin(clock.value * .07) * 1.4, z = focusOn ? focusOn.z - .3 : -.4;
+    const x = focusOn ? focusOn.x : Math.sin(clock.value * .07) * 1.4, z = focusOn ? focusOn.z - .3 : -.4, y = focusOn?.y ?? 0;
     const jump = !eye.ready || still.matches || Math.hypot(x - eye.x, z - eye.z) > 9;
-    const ease = jump ? 1 : 1 - Math.exp(-delta * 5.5);
+    const rise = jump ? 1 : 1 - Math.exp(-delta * 4.5 * quick);
+    eye.y += (y - eye.y) * rise;
+    const ease = jump ? 1 : 1 - Math.exp(-delta * 5.5 * quick);
     eye.x += (x - eye.x) * ease; eye.z += (z - eye.z) * ease;
     eye.distance += (distance - eye.distance) * (eye.ready ? 1 - Math.exp(-delta * 3) : 1);
     eye.ready = true; eye.aspect = camera.aspect;
-    camera.position.set(eye.x, .5 + Math.sin(pitch) * eye.distance, eye.z + Math.cos(pitch) * eye.distance);
-    camera.lookAt(eye.x, .5, eye.z);
+    camera.position.set(eye.x, eye.y + .5 + Math.sin(pitch) * eye.distance, eye.z + Math.cos(pitch) * eye.distance);
+    camera.lookAt(eye.x, eye.y + .5, eye.z);
     camera.updateMatrixWorld();
     shade();
   }
@@ -181,7 +187,7 @@ export async function createView({ canvas, overlay, stage, still }) {
   /** A camera placed by an attraction: on the train, behind an archer, high on the wheel. */
   function film(delta, shot) {
     const ease = eye.filming ? 1 - Math.exp(-delta * (shot.quick ? 26 : 9)) : 1;
-    eye.filming = true;
+    eye.filming = true; eye.y = 0;
     camera.position.lerp(shot.eye, ease);
     gaze.lerp(shot.look, ease); tilt.lerp(shot.up ?? level3, ease).normalize();
     camera.up.copy(tilt); camera.lookAt(gaze); camera.up.set(0, 1, 0);
@@ -194,9 +200,9 @@ export async function createView({ canvas, overlay, stage, still }) {
     shade();
   }
   function shade() {
-    const snap = 22 / 1024, sx = Math.round(eye.x / snap) * snap, sz = Math.round(eye.z / snap) * snap;
-    sun.target.position.set(sx, 0, sz);
-    sun.position.set(sx - 6, 13, sz + 6.5);
+    const snap = 22 / 1024, sx = Math.round(eye.x / snap) * snap, sz = Math.round(eye.z / snap) * snap, sy = Math.round(eye.y / snap) * snap;
+    sun.target.position.set(sx, sy, sz);
+    sun.position.set(sx - 6, sy + 13, sz + 6.5);
     sun.target.updateMatrixWorld();
   }
 
@@ -225,9 +231,14 @@ export async function createView({ canvas, overlay, stage, still }) {
     if (player.fun?.kind === 'karts') return { kind: 'whee', time: now, driving: true };
     if (player.fun?.kind === 'toss') return { kind: player.id === frame.identity && frame.fun?.pull === 1 ? 'aim' : 'free', time: now, heading: Math.PI };
     if (player.fun?.kind === 'archery') return { kind: 'aim', time: now, pull: player.id === frame.identity ? frame.fun?.pull : .5, heading: Math.PI };
+    if (player.trip) return { kind: player.trip.kind === 'sled' ? 'sled' : 'hang', time: now };
     if (player.behind) return { kind: 'perch', time: now };
     if (player.ride === 'boat') return { kind: 'row', time: now, stroke: rides.get(player.id)?.stroke ?? 0 };
     if (player.ride && !inSea(player)) return { kind: 'ride', time: now, turn: (rides.get(player.id)?.spin ?? 0) * .45, quick: player.speed > .6 };
+    if (isPeak(player)) {
+      if (onWall(player) && surfaceAt(player) !== 'ledge') return { kind: 'climb', time: now, quick: player.speed > .04, tired: player.grip && gripLeft(player.grip, frame.time) < .3, heading: Math.PI };
+      if (inPool(player)) return { kind: 'swim', time: now };
+    }
     const mine = player.id === frame.identity && frame.hunt.aim;
     if (player.bow && (mine || !player.speed)) return { kind: 'aim', time: now, pull: mine ? 1 : .1, still: true, heading: mine ? Math.atan2(mine.x, mine.y) : undefined };
     if (isDeep(player)) return { kind: 'dive', time: now, quick: player.speed > .1, stung: player.stung > frame.time };
@@ -339,22 +350,27 @@ export async function createView({ canvas, overlay, stage, still }) {
 
   /** Shows the part of the world the player is in and nothing else. */
   function enter(own) {
-    const next = own && isDeep(own) ? 'deep' : 'land';
+    const next = own ? zoneOf(own) : 'land';
     if (next !== zone) {
       zone = next;
       land.visible = zone === 'land';
       deep?.leave();
       if (zone === 'deep') deepWorld();
       if (deep) deep.group.visible = zone === 'deep';
-      Object.assign(eye, { ready: false, x: toX(own.x), z: toZ(own.y) - .3 });
+      if (zone === 'peak') peakWorld();
+      if (peak) peak.group.visible = zone === 'peak';
+      const { x, h, z } = own ? stand(own) : { x: 0, h: 0, z: 0 };
+      Object.assign(eye, { ready: false, x, y: h, z: z - .3 });
+      if (zone === 'peak') peak.shine(h);
       labels.clear();
-      contact.tint(zone === 'deep' ? '#22384a' : '#ffffff');
+      contact.tint({ deep: '#22384a', peak: '#5a6a8c' }[zone] ?? '#ffffff');
     }
-    const { sky } = sun.userData, light = zone === 'deep' ? deep.mood : daylight;
+    const { sky } = sun.userData, light = zone === 'deep' ? deep.mood : zone === 'peak' ? peak.mood : daylight;
     sky.color.set(light.sky); sky.groundColor.set(light.ground); sky.intensity = light.glow;
     sun.color.set(light.sun); sun.intensity = light.light;
-    if (zone === 'deep') { scene.fog.color.copy(light.air); scene.background.copy(light.air); Object.assign(scene.fog, { near: light.near, far: light.far }); }
-    else if (!eye.filming) Object.assign(scene.fog, { near: 24, far: 46 });
+    if (zone !== 'land') { scene.fog.color.copy(light.air); scene.background.copy(light.air); Object.assign(scene.fog, { near: light.near, far: light.far }); }
+    // A glider sees the land from higher up.
+    else if (!eye.filming) Object.assign(scene.fog, { near: 24 + eye.y * 1.4, far: 46 + eye.y * 1.6 });
   }
   /** How high a diver swims above the sand. */
   const hover = .85;
@@ -368,10 +384,52 @@ export async function createView({ canvas, overlay, stage, still }) {
     effects.burst(sx + (Math.random() - .5) * .5, .04, sz + (Math.random() - .5) * .4, ['#ffffff', '#d8f6ff'], 3);
   }
 
+  /** Where a player is drawn: on a chair, on the ground, on the way down a slope or in the air. */
+  function whereabouts(player, pet, seat, { now, time, delta }) {
+    if (seat) return { x: toX(seat.x), z: toZ(seat.y), h: 0 };
+    if (player.trip) {
+      const at = rideAt(player.trip, time), spot = stand(at), soon = rideAt(player.trip, time + 90), next = stand(soon), sled = player.trip.kind === 'sled';
+      return { ...spot, h: (at.free ? 0 : spot.h) + at.high, ride: { sled, dx: next.x - spot.x, dz: next.z - spot.z, dy: sled ? next.h - spot.h : soon.high - at.high, vx: at.vx, vy: at.vy } };
+    }
+    const spot = stand(player);
+    if (zone !== 'peak') { pet.ground = undefined; return spot; }
+    const fall = falls.get(player.id), t = fall && (now - fall.started) / 460;
+    if (fall && t >= 1) { falls.delete(player.id); effects.burst(spot.x, spot.h + .1, spot.z, ['#ffffff', '#e6edf7', '#d8d2cc'], 9); }
+    else if (fall) { const k = t * t; pet.ground = undefined; return { x: spot.x, h: fall.from.h + (spot.h - fall.from.h) * k, z: fall.from.z + (spot.z - fall.from.z) * k + Math.sin(t * Math.PI) * .7 }; }
+    // Steps up to a trail or a ledge are taken softly.
+    const last = pet.ground, ease = !last || Math.abs(last.h - spot.h) > 3 ? 1 : 1 - Math.exp(-delta * 15);
+    pet.ground = { h: ease === 1 ? spot.h : last.h + (spot.h - last.h) * ease, z: ease === 1 ? spot.z : last.z + (spot.z - last.z) * ease };
+    return { x: spot.x, ...pet.ground };
+  }
+  const bent = new THREE.Euler(0, 0, 0, 'YXZ');
+  /** Belly to the rock. */
+  function cling(player, pet, x, h, z) {
+    const { up, back } = slopes.find(({ from, to }) => player.y <= from && player.y >= to), lean = Math.atan2(back, up);
+    pet.root.position.set(x, h - .1 + Math.sin(lean) * .34, z + Math.cos(lean) * .34);
+    pet.root.quaternion.setFromEuler(bent.set(-lean, 0, 0));
+  }
+  /** Sled or glider with its rider. */
+  function steer(player, pet, { sled, dx, dy, dz, vx, vy }, near) {
+    let craft = crafts.get(player.id);
+    if (craft && craft.id !== player.trip.kind) { craft.dispose(); craft = undefined; }
+    if (!craft) { craft = createCraft(player.trip.kind); scene.add(craft.root); crafts.set(player.id, craft); craft.turn = Math.atan2(vx, vy); }
+    const aim = sled ? Math.atan2(dx, dz) : Math.atan2(vx * .6, vy), gap = Math.atan2(Math.sin(aim - craft.turn), Math.cos(aim - craft.turn));
+    craft.turn += gap * .18;
+    craft.root.visible = near;
+    craft.root.position.copy(pet.root.position);
+    if (sled) craft.root.position.y += .1;
+    craft.root.quaternion.setFromEuler(bent.set(sled ? -Math.atan2(dy, Math.hypot(dx, dz)) : .08, craft.turn, sled ? -gap * .5 : -vx * .32));
+    pet.heading = pet.turn = 0;
+    pet.root.quaternion.copy(craft.root.quaternion);
+    if (sled) pet.root.position.y += .42;
+    if (sled && near && (craft.snowAt ?? 0) < clock.value) { craft.snowAt = clock.value + .06; effects.burst(craft.root.position.x, craft.root.position.y + .1, craft.root.position.z, ['#ffffff', '#e4f1ff'], 2); }
+  }
+  const signs = [['stall', { x: stall.x, y: stall.y - 80 }, 2.9, '🥾 Giày và dây leo'], ['exit', { x: exit.x + 165, y: exit.y + 10 }, 1.5, '🏡 Lối về vườn'], ['flag', { x: flag.x, y: flag.y - 46 }, 3.9, '🚩 Cột cờ'], ['scope', { x: scope.x, y: scope.y - 40 }, 2, '🔭 Ống nhòm'], ['sledge', sledge, 2.4, '🛷 Máng trượt'], ['launch', launch, 2.7, '🪂 Dù lượn']];
+
   function garden(frame) {
     const { now, delta, players, identity } = frame;
     const span = eye.reach ?? 0, close = (x, z, room = 0) => Math.abs(x - eye.x) < Math.max(span, sight.wide) + room && z > eye.z - Math.max(span, sight.deep) - room && z < eye.z + Math.max(span, sight.near) + room;
-    sight = reachOf(eye);
+    sight = reachOf(eye, zone === 'land' ? eye.y : 0);
     // Seen with the camera of the last frame, so the box is a little larger than the village.
     lens.setFromProjectionMatrix(looking.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     enter(players.find(player => player.id === identity));
@@ -392,9 +450,9 @@ export async function createView({ canvas, overlay, stage, still }) {
       const pet = actor(actors, player.id, player.animal, { lite: modest && player.id !== identity }, petScale);
       pet.simplify(quality[level].simple > (player.id === identity ? 1 : 0) || modest && player.id !== identity || !fine.has(player));
       const seat = player.seat && stool(tables[player.seat.kind], player.seat.index, tables[player.seat.kind].capacity);
-      const x = toX(seat ? seat.x : player.x), z = toZ(seat ? seat.y : player.y);
+      const { x, z, h, ride: trip } = whereabouts(player, pet, seat, frame);
       const act = actFor(player, frame), swims = act.kind === 'swim', dives = isDeep(player);
-      const height = seat ? .24 : swims ? -.5 : dives ? hover + Math.sin(now / 620 + x) * .07 : 0;
+      const height = h + (seat ? .24 : swims ? zone === 'peak' ? -.3 : -.5 : dives ? hover + Math.sin(now / 620 + x) * .07 : 0);
       if (player.fishing) { const spot = castSpot(player); pet.heading = Math.atan2(spot.x - player.x, spot.y - player.y); }
       else if (seat) pet.heading = seat.heading;
       else if (act.heading !== undefined) pet.heading = act.heading;
@@ -408,21 +466,23 @@ export async function createView({ canvas, overlay, stage, still }) {
       pet.fade(player.online);
       const ride = park.seat(player);
       pet.root.position.set(x, height, z);
-      if (ride) { pet.root.position.copy(ride.position); park.orient(pet.root, ride.rails); pet.heading = pet.turn = 0; } else pet.root.quaternion.identity();
+      if (trip) { steer(player, pet, trip, near); rolling.add(player.id); drawn.push({ player, x, z, height: height + (trip.sled ? .3 : 0) }); if (near) { pet.root.visible = true; pet.update(delta, now, { ...act, speed: 0 }); if (trip.sled) contact.add(x, z, .6, h + .12); } else pet.root.visible = false; const pal = pals.get(player.id); if (pal) pal.root.visible = false; continue; }
+      if (ride) { pet.root.position.copy(ride.position); park.orient(pet.root, ride.rails); pet.heading = pet.turn = 0; } else if (act.kind === 'climb') cling(player, pet, x, h, z); else pet.root.quaternion.identity();
       pet.root.visible = near && !(ride && player.id === identity && frame.fun?.seatView);
       if (!near) pet.turn = pet.heading;
-      else pet.update(delta, now, { ...act, speed: seat || ['fish', 'row', 'ride', 'perch', 'swim', 'dive', 'whee', 'aim'].includes(act.kind) ? 0 : player.speed });
+      else pet.update(delta, now, { ...act, speed: seat || ['fish', 'row', 'ride', 'perch', 'swim', 'dive', 'whee', 'aim', 'climb'].includes(act.kind) ? 0 : player.speed });
       if (act.kind === 'ride') { rolling.add(player.id); pedal(pet, player, x, z); }
       if (player.ride === 'boat') { rolling.add(player.id); sail(pet, player, x, z, now); }
       if (rolling.has(player.id)) rides.get(player.id).root.visible = near;
       if (!near || ride) { const pal = pals.get(player.id); if (pal) pal.root.visible = false; }
       if (!near) { drawn.push({ player, x, z, height }); continue; }
       if (ride) { drawn.push({ player, x: ride.position.x, z: ride.position.z, height: ride.position.y, hits: ride.hits }); continue; }
-      if (!swims && !inSea(player)) contact.add(x, z, act.kind === 'ride' ? .7 : dives ? .4 : .46 - pet.lift * .2, dives ? .05 : .02);
-      else if (swims && player.speed > .1 && (pet.dustAt ?? 0) < now) { pet.dustAt = now + 170; effects.burst(x, .1, z, ['#ffffff', '#c8f0ff'], 3); }
+      if (act.kind === 'climb') { drawn.push({ player, x, z: z + .3, height }); const pal = pals.get(player.id); if (pal) pal.root.visible = false; continue; }
+      if (!swims && !inSea(player)) contact.add(x, z, act.kind === 'ride' ? .7 : dives ? .4 : .46 - pet.lift * .2, h + (dives ? .05 : zone === 'peak' ? .07 : .02));
+      else if (swims && player.speed > .1 && (pet.dustAt ?? 0) < now) { pet.dustAt = now + 170; effects.burst(x, h + .1, z, ['#ffffff', '#c8f0ff'], 3); }
       if (player.fishing) { fishing.add(player.id); fishingLine(pet, player, now); }
-      if (!swims && !dives && !player.behind && player.ride !== 'boat' && player.speed > .5 && (pet.dustAt ?? 0) < now) { pet.dustAt = now + 190; effects.dust(x, z); }
-      accompany(player, pet, delta, now, x, z, swims ? -.3 : dives ? hover * .75 : 0);
+      if (!swims && !dives && !player.behind && player.ride !== 'boat' && player.speed > .5 && (pet.dustAt ?? 0) < now) { pet.dustAt = now + 190; effects.dust(x, z, h); }
+      accompany(player, pet, delta, now, x, z, h + (swims ? -.3 : dives ? hover * .75 : 0));
       drawn.push({ player, x, z, height: act.kind === 'ride' ? saddles.driver.up : height });
     }
     for (const { player } of drawn) if (player.behind) perch(player);
@@ -446,7 +506,7 @@ export async function createView({ canvas, overlay, stage, still }) {
       pet.update(delta, now, { kind: 'whee', time: now, driving: true });
       drawn.push({ player: { id: car.id, name: car.name, bot: true }, x: ride.position.x, z: ride.position.z, height: ride.position.y, hits: car.hits });
     }
-    sweep(actors, alive); sweep(pals, alive);
+    sweep(actors, alive); sweep(pals, alive); sweep(crafts, new Set(players.flatMap(({ id, trip }) => trip ? [id] : [])));
     const small = new Set();
     for (const child of frame.children) {
       small.add(child.id);
@@ -474,13 +534,14 @@ export async function createView({ canvas, overlay, stage, still }) {
     fly(frame);
     if (frame.garden.houseActive && Math.random() < delta * 7) effects.hearts(toX(loveHouse.x), 2.1, toZ(loveHouse.y) + .7);
     for (const gesture of frame.gestures) {
-      if (gesture.action === 'hug' && Math.random() < delta * 8) effects.hearts(toX(gesture.pose.center.x), 1.25, toZ(gesture.pose.center.y));
-      if (gesture.action === 'bonk' && gesture.pose.hit && clubs + 200 < now) { clubs = now; effects.burst(toX(gesture.pose.target.x), 1.2, toZ(gesture.pose.target.y), ['#ffe27a', '#fff6d5', '#ffb24d'], 7); }
+      if (gesture.action === 'hug' && Math.random() < delta * 8) { const { x, h, z } = stand(gesture.pose.center); effects.hearts(x, h + 1.25, z); }
+      if (gesture.action === 'bonk' && gesture.pose.hit && clubs + 200 < now) { clubs = now; const { x, h, z } = stand(gesture.pose.target); effects.burst(x, h + 1.2, z, ['#ffe27a', '#fff6d5', '#ffb24d'], 7); }
     }
-    if (!still.matches && Math.abs(eye.x) < 13 && Math.abs(eye.z) < 9 && Math.random() < delta * 5) effects.petal(eye.x + (Math.random() - .3) * 14, 5, eye.z + (Math.random() - .6) * 9);
+    if (dry && !still.matches && Math.abs(eye.x) < 13 && Math.abs(eye.z) < 9 && Math.random() < delta * 5) effects.petal(eye.x + (Math.random() - .3) * 14, 5, eye.z + (Math.random() - .6) * 9);
     const self = players.find(player => player.id === identity);
     finds.update(now, frame.time, eye, frame.farm.taken);
     if (zone === 'deep') deep.update(delta, now, frame.time, eye, camera, sight, still.matches);
+    if (zone === 'peak') peak.update(delta, now, frame.time, eye, frame.peak, still.matches, contact, effects);
     if (!dry) { contact.end(); return; }
     hunting.update(delta, now, frame.time, eye, frame.hunt, self);
     creatures.update(delta, now, frame.time, eye, self, contact, frame.hunt, (id, time) => {
@@ -510,16 +571,16 @@ export async function createView({ canvas, overlay, stage, still }) {
         scene.add(mesh); shots.set(shot, mesh);
       }
       const target = players.find(player => player.id === shot.target) ?? shot.to;
-      const x = shot.from.x + (target.x - shot.from.x) * progress, y = shot.from.y + (target.y - shot.from.y) * progress;
-      mesh.position.set(toX(x), .75 + Math.sin(progress * Math.PI) * 1.35, toZ(y));
+      const from = stand(shot.from), to = stand(target);
+      mesh.position.set(from.x + (to.x - from.x) * progress, from.h + (to.h - from.h) * progress + .75 + Math.sin(progress * Math.PI) * 1.35, from.z + (to.z - from.z) * progress);
       mesh.rotation.set(progress * 9, progress * 6, 0);
     }
     for (const [shot, mesh] of shots) if (!live.has(shot)) {
       mesh.removeFromParent(); shots.delete(shot);
       const target = drawn.find(entry => entry.player.id === shot.target);
       if (!target || now - shot.started > 900) continue;
-      if (shot.action === 'flower') effects.hearts(target.x, 1.1, target.z, 6);
-      else effects.burst(target.x, .9, target.z, shot.action === 'poop' ? ['#8a5a3a', '#a97650', '#6f452c'] : ['#ffe27a', '#fff6d5', '#8fc3ee']);
+      if (shot.action === 'flower') effects.hearts(target.x, target.height + 1.1, target.z, 6);
+      else effects.burst(target.x, target.height + .9, target.z, shot.action === 'poop' ? ['#8a5a3a', '#a97650', '#6f452c'] : ['#ffe27a', '#fff6d5', '#8fc3ee']);
     }
   }
 
@@ -541,13 +602,18 @@ export async function createView({ canvas, overlay, stage, still }) {
       if (mark) labels.mark(player.id, spot, mark, talking);
     }
     if (identity) {
-      for (const [kind, entry] of Object.entries(tables)) mark3d(kind, project(toX(entry.x), 1.62, toZ(entry.y)), entry.label);
+      if (zone === 'land') for (const [kind, entry] of Object.entries(tables)) mark3d(kind, project(toX(entry.x), 1.62, toZ(entry.y)), entry.label);
       const own = drawn.find(({ player }) => player.id === identity)?.player;
       if (own && zone === 'land') for (const beast of creatures.list) if (beast.root.visible && Math.hypot(beast.x - own.x, beast.y - own.y) < (own.bow ? 420 : 190)) mark3d(beast.id, project(toX(beast.x), beasts[beast.kind].tall + .3, toZ(beast.y)), beasts[beast.kind].label + (frame.hunt.left(beast) && ' ' + frame.hunt.left(beast)));
       if (zone === 'deep' && own) {
         for (const beast of deep.beasts) if (Math.hypot(beast.x - own.x, beast.y - own.y) < beast.reach + 60) mark3d(beast.id, project(toX(beast.x), beast.high + (beast.id === 'whale' ? 2.4 : 1), toZ(beast.y)), beast.label);
         if (Math.hypot(chest.x - own.x, chest.y - own.y) < 420) mark3d('chest', project(toX(chest.x), 1.35, toZ(chest.y)), '🎁 Rương kho báu');
       }
+      if (zone === 'peak' && own) {
+        for (const beast of peak.beasts) if (Math.hypot(beast.x - own.x, beast.y - own.y) < 230) mark3d(beast.id, project(beast.spot.x, beast.spot.y + beast.tall, beast.spot.z), beast.icon + ' ' + beast.label);
+        for (const [id, spot, tall, text] of signs) if (Math.hypot(spot.x - own.x, spot.y - own.y) < 330) { const { x, h, z } = stand(spot); mark3d(id, project(x, h + tall, z), text); }
+      }
+      if (zone === 'land' && own && Math.hypot(gate.x - own.x, gate.y - own.y) < 500) mark3d('gate', project(toX(gate.x), 3.75, toZ(gate.y)), '🏔️ Cổng núi');
       if (zone === 'land' && beach.rally) mark3d('ball', project(beach.rally.x, beach.rally.y, beach.rally.z), beach.rally.text);
       mark3d('house', project(toX(loveHouse.x), 3.35, toZ(loveHouse.y)), 'Nhà tình yêu');
     }
@@ -569,12 +635,12 @@ export async function createView({ canvas, overlay, stage, still }) {
     const own = frame.players.find(player => player.id === frame.identity);
     const visitor = frame.garden.visitors.includes(frame.identity);
     garden(frame);
-    const target = own ? { x: toX(own.x), z: toZ(own.y) } : visitor ? { x: toX(loveHouse.x), z: toZ(loveHouse.doorY) } : null;
+    const seen = own && drawn.find(({ player }) => player.id === own.id), target = own ? zone === 'peak' || own.trip ? { x: seen?.x ?? toX(own.x), y: Math.max(0, seen?.height ?? 0), z: seen?.z ?? stand(own).z } : { x: toX(own.x), y: 0, z: toZ(own.y) } : visitor ? { x: toX(loveHouse.x), z: toZ(loveHouse.doorY) } : null;
     const shot = park.shot(own, frame.fun?.seatView, camera.aspect, frame.now);
     if (shot) film(frame.delta, shot);
-    else follow(frame.delta, target, visitor || Boolean(own?.gesture && own.gesture.kind));
+    else follow(frame.delta, target, visitor || Boolean(own?.gesture && own.gesture.kind), own?.trip ? 3 : 1);
     if (own && !shot) {
-      point.set(target.x, .7, target.z).applyMatrix4(camera.matrixWorldInverse);
+      point.set(target.x, target.y + .7, target.z).applyMatrix4(camera.matrixWorldInverse);
       focus.point.value.set(point.x / -point.z, point.y / -point.z, -point.z, .15);
     } else focus.point.value.w = 0;
     effects.update(frame.delta);
@@ -605,18 +671,19 @@ export async function createView({ canvas, overlay, stage, still }) {
         if (Math.abs(viewX - foot.x) < (foot.y - top.y) * .42 + 10 && viewY > top.y - 6 && viewY < foot.y + 12) return { beast: beast.id };
       }
       ray.setFromCamera(new THREE.Vector2(viewX / view.width * 2 - 1, 1 - viewY / view.height * 2), camera);
+      if (zone === 'peak') { const { origin, direction } = ray.ray, hit = unfold(origin, direction); return hit ? { ground: { x: fromX(origin.x + direction.x * hit.t), y: hit.y } } : {}; }
       return ray.ray.intersectPlane(floor, point) ? { ground: { x: fromX(point.x), y: fromZ(point.z) } } : {};
     },
     /** Fields changed: draw them again at the next frame. */
     soil() { farmland.refresh(); },
     /** Splashes, dust and hearts for something that happened in the garden. */
     work({ kind, x, y, crop }) {
-      const px = toX(x), pz = toZ(y);
+      const { x: px, h, z: pz } = stand({ x, y });
       farmland.refresh();
       if (kind === 'water') for (let i = 0; i < 3; i++) setTimeout(() => effects.burst(px, .7, pz, ['#8fd8f5', '#c8f0ff', '#6fc0ea'], 8), 180 + i * 170);
       else if (kind === 'harvest') { effects.burst(px, .5, pz, ['#ffe27a', '#fff6d5', '#a9dc6a'], 12); effects.confetti(px, .8, pz, 8); }
       else if (kind === 'worm') effects.burst(px, .4, pz, ['#a8d86a', '#86c24a'], 6);
-      else if (kind === 'pick') effects.burst(px, .4, pz, ['#fff6d5', '#ffe27a', '#ffffff'], 9);
+      else if (kind === 'pick') effects.burst(px, h + .4, pz, ['#fff6d5', '#ffe27a', '#ffffff'], 9);
       else if (kind === 'sand') effects.burst(px, .3, pz, ['#f3dfae', '#e6c98c', '#fff3d0'], 9);
       else effects.burst(px, .25, pz, ['#a97650', '#8a5a3a', '#c79a6c'], 8);
     },
@@ -626,6 +693,14 @@ export async function createView({ canvas, overlay, stage, still }) {
       if (act === 'chest') { deep.open(now); effects.confetti(toX(chest.x), 1.2, toZ(chest.y), 24); }
       const at = act === 'pet' && deep.cheer(animal);
       if (at) effects.hearts(at.x, at.y + .8, at.z, 7);
+    },
+    /** Something happened on the mountain. */
+    peak({ act, animal, id, from }, now) {
+      if (act === 'slip') falls.set(id, { from: stand(from), started: now });
+      if (!peak || zone !== 'peak') return;
+      if (act === 'flag') { const { x, h, z } = stand(flag); effects.confetti(x, h + 1.4, z, 26); }
+      const at = act === 'pet' && peak.cheer(animal);
+      if (at) effects.hearts(at.x, at.y + 1.2, at.z, 7);
     },
     cheerBeast(id, now) {
       const beast = creatures.cheer(id, now);
@@ -643,7 +718,7 @@ export async function createView({ canvas, overlay, stage, still }) {
       for (const bike of rides.values()) bike.dispose();
       rides.clear();
       for (const { mesh } of piles.values()) mesh.removeFromParent();
-      piles.clear(); effects.clear(); labels.clear(); eye.ready = false;
+      piles.clear(); sweep(crafts, new Set()); falls.clear(); effects.clear(); labels.clear(); eye.ready = false;
     },
   };
   /**
@@ -686,12 +761,13 @@ export async function createView({ canvas, overlay, stage, still }) {
   await warmUp();
   prepareClothes();
   // The sea floor is made ready while the player still looks around on land.
-  setTimeout(() => { if (lost) return; const { group } = deepWorld(), shown = group.visible; group.visible = true; renderer.compileAsync(group, camera, scene); group.visible = shown; }, modest ? 14000 : 9000);
+  setTimeout(() => { if (lost) return; const { group } = deepWorld(), shown = group.visible; group.visible = true; renderer.compileAsync(group, camera, scene); group.visible = shown;
+    setTimeout(() => { if (lost) return; const { group: hill } = peakWorld(), visible = hill.visible; hill.visible = true; renderer.compileAsync(hill, camera, scene); hill.visible = visible; }, 5000); }, modest ? 14000 : 9000);
   return api;
 }
 
 /** How far the ground around the camera target is in the picture. */
-const reachOf = ({ distance, aspect = 1.6 }) => ({ wide: distance * .42 * Math.max(1, aspect) + 4.2, deep: distance * .72 + 3.5, near: distance * .3 + 5 });
+const reachOf = ({ distance: far, aspect = 1.6 }, high = 0, distance = far + high * 1.5) => ({ wide: distance * .42 * Math.max(1, aspect) + 4.2, deep: distance * .72 + 3.5, near: distance * .3 + 5 });
 
 /** Soft discs that keep feet on the ground even when real shadows are off. */
 function contactShadows(scene, count) {

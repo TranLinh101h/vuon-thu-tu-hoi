@@ -1,4 +1,5 @@
 import { canDive, deepRegion, isDeep } from './deep.mjs';
+import { canHike, climbPace, gate as mountainGate, guide, isPeak, onWall, terraceAt } from './peak.mjs';
 import { bounds, coast, radius, seeded, shoreline } from './ground.mjs';
 
 export { bounds, coast, radius, seeded, shoreline };
@@ -80,6 +81,8 @@ const bends = [
   [[590, 500], [590, 660], [590, 1180]], [[590, 1180], [240, 1195], [-190, 1090], [-560, 1040]], [[590, 1180], [980, 1130], [1300, 1040], [1520, 960]],
   [[60, 348], [-120, 350], [-330, 240], [-560, 20]], [[-330, 240], [-370, 470], [-480, 660], [-560, 860], [-560, 1040]],
   [[520, -460], [180, -400], [-220, -210], [-560, 20]],
+  // To the mountain gate.
+  [[520, -460], [505, -600], [540, -700]],
   // To the park and around it.
   [[1520, 960], [1760, 900], [1930, 640], [2080, 400], [2250, 290]], [[1450, -270], [1700, -230], [1900, 60], [2080, 240], [2250, 290]],
   [[2250, 290], [2420, 215], [2720, 195], [3000, 215], [3200, 330], [3250, 500], [3160, 610], [3060, 610]],
@@ -168,11 +171,16 @@ export const regions = {
   reef: { label: 'Rạn san hô', icon: '🪸', x: 260, y: 8180, color: '#5fc8d8', zone: 'deep', way: 'Lặn ở Bãi biển' },
   kelp: { label: 'Rừng tảo bẹ', icon: '🌿', x: 1590, y: 8260, color: '#3f9f8f', zone: 'deep', way: 'Lặn ở Bãi biển' },
   wreck: { label: 'Xác tàu đắm', icon: '⚓', x: 2740, y: 8260, color: '#33658f', zone: 'deep', way: 'Lặn xa về phía đông' },
+  camp: { label: 'Trại chân núi', icon: '🏕️', x: 450, y: -5420, color: '#9fc58a', zone: 'peak', way: 'Cổng núi sau Rừng Thông' },
+  spring: { label: 'Suối nước nóng', icon: '♨️', x: 560, y: -6520, color: '#c9dcd2', zone: 'peak', way: 'Leo từ Trại chân núi' },
+  cave: { label: 'Hang pha lê', icon: '💠', x: 880, y: -7180, color: '#d5e2f3', zone: 'peak', way: 'Tầng ba của ngọn núi' },
+  summit: { label: 'Đỉnh núi', icon: '🏔️', x: 530, y: -7960, color: '#f2f8ff', zone: 'peak', way: 'Trên cùng ngọn núi' },
 };
 /** Areas away from the land: people only see and reach others in the same one. */
-export const zoneOf = point => isDeep(point) ? 'deep' : 'land';
+export const zoneOf = point => isDeep(point) ? 'deep' : isPeak(point) ? 'peak' : 'land';
 export function regionAt({ x, y }) {
   if (isDeep({ y })) return deepRegion(x);
+  if (isPeak({ y })) return terraceAt(y);
   if (x > -40 && x < width + 40 && y > -40 && y < height + 40) return 'village';
   if (y > beachTop) return 'beach';
   if (x > 2040) return 'park';
@@ -181,6 +189,10 @@ export function regionAt({ x, y }) {
   if (y < 300) return 'pine';
   return 'farm';
 }
+
+/** The mountain gate. Its two posts are solid. */
+const posts = [mountainGate.x - 66, mountainGate.x + 66];
+const hitsGate = (x, y) => posts.some(post => Math.hypot(x - post, y - mountainGate.y) < 15 + radius);
 
 /** The hunter's hut at the mouth of the pine forest: x and y are the spot in front of its counter. */
 export const hut = { label: 'Chòi thợ săn', icon: '🏹', x: 790, y: -72, wall: [728, -176, 852, -100] };
@@ -195,7 +207,7 @@ export const woods = (() => {
     const kind = regionAt({ x, y }), { tree } = regions[kind];
     if (x > -70 && x < width + 70 && y > -70 && y < height + 70) continue;
     if (kind === 'farm' && (y < 1150 || chance > .4) || chance > (kind === 'savanna' ? .42 : .8)) continue;
-    if (trailDistance(x, y) < 52 || waterDistance(lake, { x, y }) < 1.3 || Math.abs(x - barn.x) < 190 && y > barn.y - 110 || inHut(x, y, 50)) continue;
+    if (trailDistance(x, y) < 52 || Math.hypot(x - mountainGate.x, y - mountainGate.y) < 115 || waterDistance(lake, { x, y }) < 1.3 || Math.abs(x - barn.x) < 190 && y > barn.y - 110 || inHut(x, y, 50)) continue;
     if (x > orchard.left - 20 && x < orchard.right + 20 && y > orchard.top - 20 && y < orchard.bottom + 20) continue;
     if (Object.values(regions).some(region => region.r && Math.hypot(x - region.x, y - region.y) < region.r + 20)) continue;
     list.push({ x, y, size, turn, kind: tree ?? 'leafy' });
@@ -242,11 +254,12 @@ function hitsFence(x, y) {
 
 export function canMove(x, y) {
   if (isDeep({ y })) return canDive(x, y);
+  if (isPeak({ y })) return canHike(x, y);
   if (x < bounds.left + radius || x > bounds.right - radius || y < bounds.top + radius || y > bounds.bottom - radius) return false;
   if (hitsFence(x, y)) return false;
   if (x > heartland.right) for (const [left, top, right, bottom] of yards) if (x > left - radius && x < right + radius && y > top - radius && y < bottom + radius) return false;
   for (const water of ponds) if (((x - water.x) / (water.rx + radius)) ** 2 + ((y - water.y) / (water.ry + radius)) ** 2 < 1) return false;
-  if (x < 0 || x > width || y < 0 || y > height) return !hitsWood(x, y) && !(Math.abs(x - barn.x) < 66 + radius && Math.abs(y - barn.y) < 46 + radius) && !inHut(x, y, radius);
+  if (x < 0 || x > width || y < 0 || y > height) return !hitsWood(x, y) && !hitsGate(x, y) && !(Math.abs(x - barn.x) < 66 + radius && Math.abs(y - barn.y) < 46 + radius) && !inHut(x, y, radius);
   if (Math.abs(x - loveHouse.x) < 55 + radius && y > loveHouse.y - 55 - radius && y < loveHouse.y + 36 + radius) return false;
   if (trees.some(([tx, ty]) => Math.hypot(x - tx, y - ty) < 24 + radius)) return false;
   return !Object.values(tables).some(table => Math.hypot(x - table.x, y - table.y) < 43 + radius);
@@ -272,7 +285,10 @@ export function openPosition(preferred, actors) {
 /** How fast each way of getting about is, compared with walking. */
 export const paces = { swim: .62, bike: 1.8, boat: 1.45, dive: .8 };
 /** ride: nothing on foot, 'boat', or anything else for a bicycle. A bicycle is put away in the water. */
-export const paceAt = (point, ride) => isDeep(point) ? paces.dive : ride === 'boat' ? paces.boat : inSea(point) ? paces.swim : ride ? paces.bike : 1;
+export const paceAt = (point, ride) => isDeep(point) ? paces.dive : isPeak(point) ? onWall(point) ? climbPace : 1 : ride === 'boat' ? paces.boat : inSea(point) ? paces.swim : ride ? paces.bike : 1;
+
+/** How much longer a step takes than on foot, for choosing a route. Walls are only climbed by someone who wants to. */
+export const effort = point => inSea(point) ? 1 / paces.swim : isPeak(point) && onWall(point) ? 14 : 1;
 
 /** Shifts a point as far as the ground allows, sliding along whatever is in the way. */
 export function slide(point, dx, dy, ride) {
@@ -282,8 +298,8 @@ export function slide(point, dx, dy, ride) {
 }
 
 export function move(point, x, y, seconds, ride, boost = 1) {
-  const far = speed * seconds * paceAt(point, ride) * boost / Math.max(1, Math.hypot(x, y));
-  return slide(point, x * far, y * far, ride);
+  const far = speed * seconds * paceAt(point, ride) * boost / Math.max(1, Math.hypot(x, y)), way = isPeak(point) ? guide(point, x, y) : { x, y };
+  return slide(point, way.x * far, way.y * far, ride);
 }
 
 export function nearby(point, table) {

@@ -24,7 +24,9 @@ export function createEffects(library, scene) {
   const spread = v => (Math.random() - .5) * 2 * v;
   return {
     add,
-    dust(x, z) { add('puff', x + spread(.06), .06, z + spread(.06), { vx: spread(.25), vy: .35, vz: spread(.25), life: .42, size: .55, color: '#f7e8c4', grow: .8 }); },
+    dust(x, z, floor = 0) { add('puff', x + spread(.06), floor + .06, z + spread(.06), { vx: spread(.25), vy: .35, vz: spread(.25), life: .42, size: .55, color: '#f7e8c4', grow: .8 }); },
+    /** Warm mist that rises slowly. */
+    steam(x, y, z) { add('puff', x, y, z, { vx: .12 + spread(.1), vy: .55, vz: spread(.1), life: 1.7, size: .55, color: '#ffffff', grow: 1.5 }); },
     burst(x, y, z, colors, count = 9) {
       for (let i = 0; i < count; i++) add('puff', x, y, z, { vx: spread(1.7), vy: .5 + Math.random() * 1.6, vz: spread(1.7), life: .5 + Math.random() * .35, size: .5 + Math.random() * .5, color: colors[i % colors.length], gravity: 3.4 });
     },

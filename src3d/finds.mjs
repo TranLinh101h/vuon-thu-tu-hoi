@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { findAt, findSpots } from '../public/wild.mjs';
-import { toX, toZ } from './layout.mjs';
+import { stand } from './layout.mjs';
 import { toon } from './materials.mjs';
 import { build, drum, orb, slab } from './scenery.mjs';
 
-/** What grows back all over the land, under water and on the mountain. high(x, y) is the ground there. */
-export function createFinds(library, scene, high) {
+/** What grows back all over the land, under water and on the mountain. */
+export function createFinds(library, scene) {
   const treasure = {
     pinecone: library.geometry['prop-pinecone'], mushroom: library.geometry['prop-morel'],
     bamboo: build([[new THREE.ConeGeometry(.13, .4, 9).translate(0, .2, 0), '#b9d98a'], [new THREE.ConeGeometry(.14, .22, 9).translate(0, .11, 0), '#a5764c'], [new THREE.ConeGeometry(.1, .24, 8).translate(.15, .12, .04), '#c8e29a']]),
@@ -16,12 +16,15 @@ export function createFinds(library, scene, high) {
     crystal: build([[new THREE.OctahedronGeometry(.17).scale(.75, 1.5, .75).translate(0, .26, 0), '#8fe3ff'], [new THREE.OctahedronGeometry(.1).scale(.8, 1.4, .8).rotateZ(-.4).translate(.16, .13, .03), '#c6a8ff'], [new THREE.OctahedronGeometry(.09).scale(.8, 1.3, .8).rotateZ(.5).translate(-.15, .11, .05), '#a8f0ff']]),
     coral: build([...[-.7, 0, .7].flatMap((a, i) => [[new THREE.CylinderGeometry(.03, .055, .34 + i % 2 * .1, 6).translate(0, .18, 0).rotateZ(a).translate(0, .02, 0), i % 2 ? '#ff7f9d' : '#ff9db5'], [orb(.055, -Math.sin(a) * (.36 + i % 2 * .1), .02 + Math.cos(a) * (.36 + i % 2 * .1), 0, 7), '#ffd0da']])]),
     pearl: build([...[0, 1].map(k => [new THREE.SphereGeometry(.24, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, .5, .9).rotateX(k ? -.95 : Math.PI).translate(0, k ? .16 : .13, k ? -.08 : 0), k ? '#cdb4e6' : '#b79ad6']), [orb(.095, 0, .17, .05, 11), '#ffffff']]),
+    mountainherb: build([...[0, 1, 2, 3, 4].map(i => { const a = i * 1.256; return [new THREE.SphereGeometry(1, 8, 5).scale(.06, .17, .03).translate(0, .16, 0).rotateZ(.55).rotateY(a), i % 2 ? '#6fbf5e' : '#8fd672']; }), [orb(.05, 0, .3, 0, 7), '#ffe27a']]),
+    edelweiss: build([[new THREE.CylinderGeometry(.018, .025, .24, 5).translate(0, .12, 0), '#8fb58a'], ...Array.from({ length: 8 }, (_, i) => [new THREE.SphereGeometry(1, 7, 5).scale(.045, .035, .13).translate(0, 0, .13).rotateY(i * .785).translate(0, .26 + i % 2 * .02, 0), i % 2 ? '#ffffff' : '#eef3ff']), ...[0, 1, 2].map(i => [orb(.045, Math.cos(i * 2.1) * .045, .3, Math.sin(i * 2.1) * .045, 7), '#ffd84f'])]),
+    quartz: build([[-.12, .3, -.3, '#c6a8ff'], [.02, .46, .05, '#e3d2ff'], [.15, .26, .42, '#a98cf0']].flatMap(([x, tall, lean, color]) => [[new THREE.CylinderGeometry(.06, .075, tall, 6).translate(0, tall / 2, 0).rotateZ(-lean).translate(x, 0, 0), color], [new THREE.ConeGeometry(.06, .12, 6).translate(0, tall + .06, 0).rotateZ(-lean).translate(x, 0, 0), '#f6efff']])),
     oldcoin: build([[drum(.17, .17, .05, 0, 0, 0, 16).rotateX(Math.PI / 2).translate(0, .2, 0), '#f0b93a'], [drum(.125, .125, .06, 0, 0, 0, 14).rotateX(Math.PI / 2).translate(0, .2, 0), '#ffd96a'], [slab(.07, .07, .066, 0, .2, 0, .008), '#b8842a']]),
   };
-  const shiny = toon({ vertexColors: true, rim: .6 }), floors = findSpots.map(({ x, y }) => high(x, y));
-  const finds = findSpots.map(spot => {
+  const shiny = toon({ vertexColors: true, rim: .6 }), floors = findSpots.map(stand);
+  const finds = findSpots.map((spot, index) => {
     const mesh = new THREE.Mesh(treasure[spot.kind], shiny);
-    mesh.position.set(toX(spot.x), 0, toZ(spot.y)); mesh.castShadow = true;
+    mesh.position.set(floors[index].x, floors[index].h, floors[index].z); mesh.castShadow = true;
     scene.add(mesh);
     return mesh;
   });
@@ -33,7 +36,7 @@ export function createFinds(library, scene, high) {
         const { cycle, kind } = findAt(index, time);
         mesh.visible = taken[index] !== cycle;
         mesh.geometry = treasure[kind];
-        mesh.position.y = floors[index] + .06 + Math.abs(Math.sin(now / 420 + index)) * .09;
+        mesh.position.y = floors[index].h + .06 + Math.abs(Math.sin(now / 420 + index)) * .09;
         mesh.rotation.y = now / 1300 + index;
         mesh.scale.setScalar(kind === 'crystal' ? 1.5 : 1.35);
       });

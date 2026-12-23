@@ -1,3 +1,4 @@
+import { fold, isPeak } from '../public/peak.mjs';
 import { height, width } from '../public/world.mjs';
 
 /** Server coordinates stay in the original 900 × 560 plane; the scene uses 40 of them per unit. */
@@ -6,6 +7,8 @@ export const toX = x => (x - width / 2) / unit;
 export const toZ = y => (y - height / 2) / unit;
 export const fromX = x => x * unit + width / 2;
 export const fromZ = z => z * unit + height / 2;
+/** Where something at this place of the map stands: `h` is the height of the ground. */
+export const stand = ({ x, y }) => isPeak({ y }) ? { x: toX(x), ...fold(x, y) } : { x: toX(x), h: 0, z: toZ(y) };
 export const petScale = .66;
 export const childScale = .4;
 

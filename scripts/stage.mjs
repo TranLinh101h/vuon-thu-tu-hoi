@@ -67,5 +67,5 @@ export const quietFrame = now => ({
   impacts: map(), poops: map(), reactions: map(), speech: map(), projectiles: [], marketThrowing: false, still: false, marks: silent,
   fun: { state: { coaster: idle(6), wheel: idle(6), karts: { phase: 'idle', startsAt: 0, endsAt: 0, results: [], cars: [] }, toss: {}, archery: {}, scores: [], race: { phase: 'idle', startsAt: 0, racers: {}, taken: Array(7).fill(0), results: [] } }, flights: [], fair: { bumps: [], cars: [], rings: [], flights: [] }, seatView: false, pull: 1 },
   hunt: { beasts: {}, meat: [], flights: [], aim: null, armed: false, left: () => '' },
-  beach: { ball: { from: { x: 260, y: 1582 }, to: { x: 260, y: 1582 }, start: 0, end: 1, high: 0, rally: 0 }, castles: [], now: null },
+  peak: { ropes: [], flag: null, scores: [] }, beach: { ball: { from: { x: 260, y: 1582 }, to: { x: 260, y: 1582 }, start: 0, end: 1, high: 0, rally: 0 }, castles: [], now: null },
 });

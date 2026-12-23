@@ -40,6 +40,9 @@ export const finds = {
   coral: { label: 'San hô rụng', icon: '🪸', sell: 3, region: 'reef' },
   pearl: { label: 'Ngọc trai', icon: '🫧', sell: 5, region: 'kelp' },
   oldcoin: { label: 'Đồng tiền cổ', icon: '🪙', sell: 7, region: 'wreck' },
+  mountainherb: { label: 'Thảo mộc núi', icon: '🌱', sell: 3, region: 'camp' },
+  edelweiss: { label: 'Hoa nhung tuyết', icon: '💮', sell: 5, region: 'spring' },
+  quartz: { label: 'Thạch anh', icon: '💠', sell: 7, region: 'cave' },
 };
 /** Meat from the hunt, one piece for one animal. */
 export const meats = Object.fromEntries(Object.entries({ turtle: ['rùa', 3], hedgehog: ['nhím', 4], monkey: ['khỉ', 6], deer: ['nai', 7], boar: ['heo rừng', 10], buffalo: ['trâu', 15], bear: ['gấu', 19], giraffe: ['hươu cao cổ', 20], elephant: ['voi', 26] })

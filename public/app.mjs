@@ -4,6 +4,9 @@ import { canDeliver, dayOf, delivered, ordersOf, stockOf } from './orders.mjs';
 import { beasts, findAt, findReach, findSpots, herd, petReach } from './wild.mjs';
 import { drawMini, drawWhole, landPicture, placesAt } from './map.mjs';
 import { chapters, discoveries } from './notebook.mjs';
+import { swimmerAt, swimmers } from './deep.mjs';
+import { onWall, rideAt } from './peak.mjs';
+import { createScope } from './scope.mjs';
 import { createSound } from './sound.mjs';
 import { createPrediction, createTimeline, createTrack } from './motion.mjs';
 import { straighten, walkRoute } from './route.mjs';
@@ -148,9 +151,9 @@ function renderUtility() {
     content.append(node('strong', '📖 Sổ khám phá · ' + discoveries.filter(id => wallet.found.includes(id)).length + '/' + discoveries.length));
     for (const { title, entries } of chapters) {
       const pages = node('div', '', 'notebook');
-      for (const [id, { icon, label, likes, region: home, way }] of Object.entries(entries)) {
+      for (const [id, { icon, label, likes, region: home, way, treat }] of Object.entries(entries)) {
         const known = wallet.found.includes(id), card = node('span', known ? icon : '❔', known ? 'known' : '');
-        card.append(node('b', known || !home ? label : '???'), node('small', known && likes ? 'thích ' + goods[likes].icon : home ? 'ở ' + regions[home].label : known ? 'đã đến' : way ?? 'chưa đến'));
+        card.append(node('b', known || !home ? label : '???'), node('small', known && likes ? 'thích ' + goods[likes].icon : known && treat ? 'thích ' + treat : home ? 'ở ' + regions[home].label : known ? 'đã đến' : way ?? 'chưa đến'));
         pages.append(card);
       }
       content.append(node('span', title, 'chapter'), pages);
@@ -497,7 +500,9 @@ function receive(event) {
         setStatus(rtt + ' ms');
       }
       break;
-    default: extras.receive(event);
+    default:
+      extras.receive(event);
+      if (event.type === 'sea' || event.type === 'peak') view?.[event.type](event, performance.now());
   }
 }
 
@@ -1254,9 +1259,9 @@ element('carry').onclick=()=>send('shop',{mode:'carry'});
 function startTrip(destination, reach, arrival) {
   if (!self?.confirmed || sitting) return;
   if (garden.visitors.includes(identity)) return toast('Ra khỏi nhà trước nhé.');
-  if (self.confirmed.fun) return toast('Chơi xong trò này đã nhé.');
+  if (self.confirmed.fun || self.confirmed.trip) return toast('Chơi xong trò này đã nhé.');
   if (self.confirmed.behind) return toast('Xuống xe rồi tự đi nhé.');
-  if (zoneOf(self.confirmed) !== zoneOf(destination)) return toast('Nổi lên mặt nước trước nhé.');
+  if (zoneOf(self.confirmed) !== zoneOf(destination)) return toast(zoneOf(self.confirmed) === 'peak' ? 'Xuống núi trước nhé.' : 'Nổi lên mặt nước trước nhé.');
   stopMovement();
   const distance = p => Math.hypot(p.x-destination.x, p.y-destination.y);
   if (distance(self.confirmed)<=reach) return arrival();
@@ -1386,7 +1391,7 @@ function lookAround(now, active, present) {
   label('sell-goods', count > 0 && (nearMarket(own) ? '🧺 Bán ' + count + ' món · ' + goodsValue(wallet) + ' xu' : ['farm', 'village'].includes(region) && (route?.destination === market ? 'Đang đi đến quầy…' : '🧺 Đem đi bán · ' + goodsValue(wallet) + ' xu')));
 }
 
-const extras = createExtras({ element, node, button, send, toast, sound, startTrip, stopMovement, state: {
+const extras = createExtras({ element, node, button, send, toast, sound, startTrip, stopMovement, openScope: () => farSight.open(), state: {
   get identity() { return identity; }, get self() { return self; }, get roster() { return roster; }, get wallet() { return wallet; },
   get region() { return region; }, get targetId() { return targetId; }, get garden() { return garden; }, closeTarget, get busy() { return dialog.open; },
   /** Most attractions only exist in the 3D picture. */
@@ -1435,6 +1440,19 @@ function travel(place, reach) {
   startTrip(place, reach, () => {});
 }
 element('minimap').onclick = openMap;
+/** What the telescope shows: friends, wild animals and things that wait to be picked up. */
+const farSight = createScope({ dialog: element('scope-panel'), canvas: element('scope-canvas'), note: element('scope-note'), sound,
+  marks() {
+    const time = serverTime(performance.now());
+    return [...findSpots.flatMap((spot, index) => { const { cycle, kind } = findAt(index, time); return regions[spot.region].zone || farm.taken[index] === cycle ? [] : [{ icon: finds[kind].icon, x: spot.x, y: spot.y }]; }),
+      ...herd.flatMap(({ kind }, index) => { const spot = beastSpot(index, time); return spot.gone ? [] : [{ icon: beasts[kind].icon, x: spot.x, y: spot.y }]; }),
+      ...drawnPlayers.filter(player => player.id !== identity && player.online && zoneOf(player) === 'land').map(({ animal, name, x, y }) => ({ icon: glyphs[animal] ?? '🐾', x, y, label: name }))];
+  },
+  news() {
+    const time = serverTime(performance.now()), { every, icon, label, region } = swimmers.whale;
+    if (swimmerAt('whale', time)) return icon + ' ' + label + ' đang bơi qua ' + regions[region].label + '!';
+    return icon + ' ' + label + ' sẽ ghé ' + regions[region].label + ' sau ' + Math.ceil((every - time % every) / 60000) + ' phút. Kéo để nhìn chỗ khác.';
+  } });
 element('map-canvas').onclick = event => {
   const box = event.target.getBoundingClientRect(), scale = event.target.width / box.width;
   travel(mapToLand((event.clientX - box.left) * scale, (event.clientY - box.top) * scale), 60);
@@ -1455,7 +1473,7 @@ function vector() {
   const midGesture = [...closeGestures.values()].some(event => (event.id === identity || event.target === identity) &&
     now - event.started < closeActions[event.action].duration);
   if (!identity || !connected || dialog.open || extras.held ||
-    element('closet').open || element('child-panel').open || element('map-panel').open || element('seed-panel').open || targetId || midGesture || garden.visitors.includes(identity) || now - poopEffects.get(identity) < poopDuration ||
+    element('closet').open || element('child-panel').open || element('map-panel').open || element('scope-panel').open || element('seed-panel').open || targetId || midGesture || garden.visitors.includes(identity) || now - poopEffects.get(identity) < poopDuration ||
     element('invite-panel').open || document.activeElement instanceof HTMLInputElement) return { x: 0, y: 0 };
   if (route && (keys.size || touch.x || touch.y)) route = null;
   if (route && self?.confirmed) {
@@ -1655,9 +1673,12 @@ function placePlayers(now, seconds, input) {
   const time = timeline.at(now), driver = self?.confirmed?.behind && sprites.get(self.confirmed.behind);
   // On the back seat the driver decides where to go.
   if (driver) Object.assign(self, (({ x, y }) => ({ x, y }))(driver.sample(time)));
+  // A sled or a glider follows the clock.
+  else if (self?.confirmed?.trip) Object.assign(self, (({ x, y }) => ({ x, y }))(rideAt(self.confirmed.trip, time)));
   else if (self?.confirmed) self.advance(input, seconds, now, self.confirmed.ride, self.confirmed.fun ? racePace(self, self.confirmed.boost) : self.confirmed.pace);
   const players = roster.filter(player => !garden.visitors.includes(player.id)).map(player => {
     if (poses.has(player.id)) return { ...player, ...poses.get(player.id), vx: 0, vy: 0, speed: 0 };
+    if (player.trip) { const { x, y, vx, vy } = rideAt(player.trip, time); return { ...player, x, y, vx, vy, speed: 0, moving: false }; }
     if (player.behind) {
       const lead = roster.find(({ id }) => id === player.behind);
       if (player.behind === identity && self) return { ...player, x: self.x, y: self.y, vx: input.x, vy: input.y, speed: Math.hypot(input.x, input.y), moving: false };
@@ -1773,7 +1794,7 @@ function drawSolid(now, seconds, rawSeconds, active) {
   }
   view.render({ now, delta: seconds, rawDelta: rawSeconds, identity, players: drawnPlayers, garden, children: dialog.open ? [] : placeChildren(now),
     bots: seatedBots(), time: serverTime(now), farm, works, gestures: active, impacts, poops: poopEffects, reactions, speech, projectiles,
-    marketThrowing: marketThrowUntil > now, still: preferStill.matches, marks: showMarks, fun: extras.frame(now), hunt: extras.trail(now, serverTime(now)), beach: { ...extras.beach, now: extras.ball(serverTime(now)) } });
+    marketThrowing: marketThrowUntil > now, still: preferStill.matches, marks: showMarks, fun: extras.frame(now), hunt: extras.trail(now, serverTime(now)), peak: extras.peak, beach: { ...extras.beach, now: extras.ball(serverTime(now)) } });
 }
 const fishingSince = new Map();
 
@@ -1806,7 +1827,7 @@ function frame(now) {
   if (self && identity) {
     sound.nature(now, region, pondDistance(self) < 1.9);
     const own = drawnPlayers.find(player => player.id === identity);
-    if (own && !sitting) sound.walk(now, own.speed ?? 0, zoneOf(self) === 'deep' ? 'paddle' : region === 'savanna' || region === 'village' ? 'sand' : 'grass');
+    if (own && !sitting) sound.walk(now, own.speed ?? 0, zoneOf(self) === 'deep' ? 'paddle' : zoneOf(self) === 'peak' ? onWall(self) ? 'grab' : region === 'camp' ? 'grass' : 'snow' : region === 'savanna' || region === 'village' ? 'sand' : 'grass');
   }
   const near = tableInReach();
   const join = element('near-table');
@@ -1816,7 +1837,7 @@ function frame(now) {
     if (near) join.textContent = 'Vào bàn ' + tables[near].label;
   }
   const fish = element('fish');
-  const present = !!self?.confirmed && !sitting && !garden.visitors.includes(identity), active = present && !self.confirmed.fun && !self.confirmed.behind;
+  const present = !!self?.confirmed && !sitting && !garden.visitors.includes(identity), active = present && !self.confirmed.fun && !self.confirmed.behind && !self.confirmed.trip;
   const canCast = Boolean(active && canFish(self.confirmed));
   fish.hidden = !canCast;
   fish.hidden ||= Boolean(wallet.hand);
@@ -1840,7 +1861,7 @@ function frame(now) {
     garden.houseActive ? '💕 Nhà tình yêu đang sáng' :
     inside ? '🏠 Ra ngoài · đang chờ bạn' : '🏠 Vào Nhà tình yêu';
   if (houseButton.textContent !== houseLabel) houseButton.textContent = houseLabel;
-  element('poop-action').hidden = !identity || zoneOf(self?.confirmed ?? { y: 0 }) === 'deep';
+  element('poop-action').hidden = !identity || zoneOf(self?.confirmed ?? { y: 0 }) !== 'land';
   element('poop-action').disabled = inside || !active || poopEffects.has(identity);
   if (!identity && ctx) {
     const hero = element('hero-pet').getContext('2d');hero.clearRect(0,0,300,220);

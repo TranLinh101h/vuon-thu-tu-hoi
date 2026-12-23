@@ -1,6 +1,7 @@
 import { finds } from './farm.mjs';
 import { inCourt } from './beach.mjs';
 import { isClear } from './deep.mjs';
+import { isOpen } from './peak.mjs';
 import { canMove, inSea, pier, regionAt, regions, seeded } from './world.mjs';
 
 /** `big` animals tower over the pets. `likes` is the food that earns a gift. */
@@ -42,7 +43,7 @@ function scatter(kind, region) {
   const next = seeded(4712 + region.length * 97 + region.charCodeAt(0)), home = regions[region], list = [];
   for (let tries = 0; list.length < 8 && tries < 600; tries++) {
     const x = Math.round(home.x + (next() - .5) * 1300), y = Math.round(home.y + (next() - .5) * 760);
-    if (!canMove(x, y) || regionAt({ x, y }) !== region || home.zone === 'deep' && !isClear(x, y) || list.some(spot => Math.hypot(spot.x - x, spot.y - y) < 150)) continue;
+    if (!canMove(x, y) || regionAt({ x, y }) !== region || !(home.zone === 'deep' ? isClear : isOpen)(x, y) || list.some(spot => Math.hypot(spot.x - x, spot.y - y) < 150)) continue;
     list.push({ x, y, kind, region });
   }
   return list;

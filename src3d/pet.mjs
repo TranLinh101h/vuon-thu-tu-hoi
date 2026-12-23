@@ -455,6 +455,24 @@ const acts = {
     if (act.stung) { target.hips[2] = Math.sin(time / 40) * .16; out.mood = 'dizzy'; }
     out.lift = fast * .12; out.rate = 9;
   },
+  /** On the rock face: one paw after the other. */
+  climb(out, time, pet, act) {
+    const { target } = out, reach = act.quick ? Math.sin(time / 170) : Math.sin(time / 1300) * .15, shiver = act.tired ? Math.sin(time / 28) * .07 : 0;
+    target.armL = [-2.55 - reach * .55, 0, .3 + shiver]; target.armR = [-2.55 + reach * .55, 0, -.3 + shiver];
+    target.legL = [-.75 + reach * .5, 0, -.34]; target.legR = [-.75 - reach * .5, 0, .34];
+    target.hips[2] = reach * .1; target.head[0] = -.38; target.head[2] = shiver; out.lift = Math.abs(reach) * .04; out.rate = 16;
+    if (act.tired) out.mood = 'dizzy';
+  },
+  sled(out, time) {
+    const { target } = out;
+    target.legL = [-1.42, 0, -.14]; target.legR = [-1.42, 0, .14]; target.armL = [-2.5 + Math.sin(time / 130) * .2, 0, -.35]; target.armR = [-2.5 - Math.sin(time / 130) * .2, 0, .35];
+    target.hips[0] = -.14; out.lift = -.14; out.mood ??= 'happy';
+  },
+  hang(out, time) {
+    const { target } = out;
+    target.armL = [-2.85, 0, .16]; target.armR = [-2.85, 0, -.16]; target.legL[0] = .3 + Math.sin(time / 460) * .22; target.legR[0] = .3 - Math.sin(time / 460) * .22;
+    target.head[0] = .16; target.head[2] = Math.sin(time / 900) * .1; out.mood ??= 'happy'; out.rate = 10;
+  },
   fish(out, time) {
     const { target } = out;
     const cast = Math.min(1, time / 520);

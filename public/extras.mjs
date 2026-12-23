@@ -1,4 +1,5 @@
 import { bikes, inviteReach } from './bikes.mjs';
+import { createClimber } from './climber.mjs';
 import { createDiver } from './diver.mjs';
 import { createBeachgoer } from './beachgoer.mjs';
 import { createFair } from './fair.mjs';
@@ -11,7 +12,7 @@ import { attractions, inSea, nearRide, zoneOf } from './world.mjs';
  * Buttons, banners and panels for getting about and for the park, the hunt and the beach.
  * app.mjs keeps the connection, the players and the frame loop and passes the few things needed here.
  */
-export function createExtras({ element, node, button, send, toast, sound, startTrip, stopMovement, state }) {
+export function createExtras({ element, node, button, send, toast, sound, startTrip, stopMovement, openScope, state }) {
   const actions = document.querySelector('.context-actions');
   const slots = new Map();
   /** One reusable button in the action row. An empty text hides it. */
@@ -53,7 +54,7 @@ export function createExtras({ element, node, button, send, toast, sound, startT
       curtain.className = 'curtain';
       void curtain.offsetWidth;
       curtain.classList.add('open', next === 'land' ? zone : next);
-      sound.play('splash');
+      sound.play(next === 'peak' || zone === 'peak' ? 'wind' : 'splash');
     }
     zone = next;
   }
@@ -148,6 +149,7 @@ export function createExtras({ element, node, button, send, toast, sound, startT
   let beeped = 0;
   const beach = createBeachgoer({ send, toast, sound, show, stopMovement, state });
   const diver = createDiver({ node, send, toast, sound, show, stopMovement, state });
+  const climber = createClimber({ node, send, sound, show, stopMovement, openScope, state });
   const fair = createFair({ send, toast, sound, tell, play, state });
   let drawnAt = 0;
   const hunter = createHunter({ button, send, toast, sound, show, tell, stopMovement, state });
@@ -159,12 +161,13 @@ export function createExtras({ element, node, button, send, toast, sound, startT
     get steering() { return fair.steering(fun); },
     steer: fair.steer,
     /** An attraction decides where the player goes. */
-    get held() { const own = me(); return Boolean(own?.fun && !own.fun.free && !fair.steering(fun)); },
+    get held() { const own = me(); return Boolean(own?.trip || own?.fun && !own.fun.free && !fair.steering(fun)); },
     /** The bow is in the hand, so drags on the garden aim. */
     get armed() { return hunter.armed; },
     get hunt() { return hunter.world; },
     trail: hunter.trail,
-    sync(welcome) { fun = welcome.fun; hunter.sync(welcome.hunt); beach.sync(welcome.beach); },
+    sync(welcome) { fun = welcome.fun; hunter.sync(welcome.hunt); beach.sync(welcome.beach); climber.sync(welcome.peak); },
+    get peak() { return climber.world; },
     get beach() { return beach.world; },
     ball: beach.ball,
     /** What the 3D view needs to draw the attractions. */
@@ -213,7 +216,7 @@ export function createExtras({ element, node, button, send, toast, sound, startT
         return true;
       }
       if (event.type === 'bolt') { sound.play('zoom'); return true; }
-      return fair.receive(event) || hunter.receive(event) || beach.receive(event) || diver.receive(event);
+      return fair.receive(event) || hunter.receive(event) || beach.receive(event) || diver.receive(event) || climber.receive(event);
     },
     /** Rows of the bicycle tab in the shop. */
     bikeRows() {
@@ -243,9 +246,10 @@ export function createExtras({ element, node, button, send, toast, sound, startT
       const kind = own?.fun?.kind, hunting = hunter.look(time, active);
       beach.look(time, active);
       diver.look(time, active && !own?.fun);
-      travelled(spot);
+      const board = climber.look(time, active && !own?.fun);
+      travelled(state.self);
       if (!hunting) {
-        if (!kind || !fun) tell('', '', []);
+        if (!kind || !fun) board ? tell(board.title, board.text, []) : tell('', '', []);
         else if (kind === 'karts') fair.kartsPanel(own, fun);
         else if (kind === 'toss') aim.on = fair.tossPanel(own, fun) && 'toss';
         else (kind === 'archery' ? archeryPanel : kind === 'race' ? racePanel : ridePanel)(own, time);
@@ -262,6 +266,6 @@ export function createExtras({ element, node, button, send, toast, sound, startT
       toggleRide();
       return true;
     },
-    reset() { banner.hidden = true; panel.hidden = sight.hidden = true; fun = null; flights = []; fair.reset(); hunter.reset(); beach.reset(); diver.reset(); zone = undefined; aim.on = false; aim.pointer = null; for (const control of slots.values()) control.hidden = true; },
+    reset() { banner.hidden = true; panel.hidden = sight.hidden = true; fun = null; flights = []; fair.reset(); hunter.reset(); beach.reset(); diver.reset(); climber.reset(); zone = undefined; aim.on = false; aim.pointer = null; for (const control of slots.values()) control.hidden = true; },
   };
 }
