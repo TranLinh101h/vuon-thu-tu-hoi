@@ -23,6 +23,8 @@ import { beachView, buildCastle, createBeach, updateBeach } from './beachside.mj
 import { kartsMotion } from './stalls.mjs';
 import { createHunt, huntEvent, huntView, updateHunt } from './hunting.mjs';
 import { racePace } from './public/park.mjs';
+import { isDeep } from './public/deep.mjs';
+import { diveEvent, updateSea } from './sea.mjs';
 import { accounts, diceRound, diceView, fundRound, rollDice, settleRound, wager, dye, keepLook, wear, wearLook, wearSet } from './economy.mjs';
 import { requiredCoins, spendable, market, nearMarket, outfitOf, wardrobe } from './public/market.mjs';
 const assetDirectory = new URL('./public/', import.meta.url);
@@ -42,6 +44,10 @@ const assets = new Map([
   ['/hunt.mjs', ['hunt.mjs', 'text/javascript; charset=utf-8']],
   ['/hunter.mjs', ['hunter.mjs', 'text/javascript; charset=utf-8']],
   ['/beach.mjs', ['beach.mjs', 'text/javascript; charset=utf-8']],
+  ['/ground.mjs', ['ground.mjs', 'text/javascript; charset=utf-8']],
+  ['/deep.mjs', ['deep.mjs', 'text/javascript; charset=utf-8']],
+  ['/diver.mjs', ['diver.mjs', 'text/javascript; charset=utf-8']],
+  ['/notebook.mjs', ['notebook.mjs', 'text/javascript; charset=utf-8']],
   ['/beachgoer.mjs', ['beachgoer.mjs', 'text/javascript; charset=utf-8']],
   ['/fair.mjs', ['fair.mjs', 'text/javascript; charset=utf-8']],
   ['/bikes.mjs', ['bikes.mjs', 'text/javascript; charset=utf-8']],
@@ -101,7 +107,7 @@ function walk(player, now) {
   const seconds = Math.min(100, now - (player.walkedAt ?? now)) / 1000;
   player.walkedAt = now;
   if (player.behind || heldBy(player) || now - player.input.at >= silence || !(player.input.x || player.input.y)) return false;
-  Object.assign(player, move(player, player.input.x, player.input.y, seconds, player.ride, player.fun ? racePace(player, player.boost) : 1));
+  Object.assign(player, move(player, player.input.x, player.input.y, seconds, player.ride, player.fun ? racePace(player, player.boost) : player.pace));
   return true;
 }
 
@@ -151,9 +157,10 @@ export function createGameServer({ lotoInterval = 4000, reconnectMs = 60000, bot
     wsServer.handleUpgrade(request, socket, head, client => { client.near = near; wsServer.emit('connection', client); });
   });
 
-  const roster = room => [...room.players.values()].map(({ id, name, animal, x, y, input, facing, socket, castAt, fishCount, objectCount, wallet, carryingBucket, ride, behind, fun, boost, bow }) =>
+  const roster = room => [...room.players.values()].map(({ id, name, animal, x, y, input, facing, socket, castAt, fishCount, objectCount, wallet, carryingBucket, ride, behind, fun, boost, bow, pace, air, stungUntil }) =>
     ({ id, name, animal, x: hundredth(x), y: hundredth(y), push: input.x || input.y ? { x: input.x, y: input.y } : undefined, sequence: input.sequence, facing, online: !!socket,
-      outfit: outfitOf(wallet), carrying: wallet.hand?.icon ?? (carryingBucket ? '🪣' : goodsCount(wallet) ? '🧺' : null), fishing: Boolean(castAt), fishCount, objectCount, ride: ride || undefined, behind: behind || undefined, fun: fun || undefined, boost: boost || undefined, bow: bow || undefined }));
+      outfit: outfitOf(wallet), carrying: wallet.hand?.icon ?? (carryingBucket ? '🪣' : goodsCount(wallet) ? '🧺' : null), fishing: Boolean(castAt), fishCount, objectCount, ride: ride || undefined, behind: behind || undefined, fun: fun || undefined, boost: boost || undefined, bow: bow || undefined,
+      pace: pace && pace !== 1 ? pace : undefined, air: air || undefined, stung: stungUntil > Date.now() ? stungUntil : undefined }));
   const broadcast = (room, event) => {
     const text = JSON.stringify(event);
     for (const { socket } of room.players.values()) if (isOpen(socket)) socket.send(text);
@@ -534,6 +541,17 @@ export function createGameServer({ lotoInterval = 4000, reconnectMs = 60000, bot
         if (result.notice) send(socket, { type: 'notice', message: result.notice });
         return;
       }
+      if (message.type === 'dive') {
+        if (isAway(room, player)) return error(socket, 'Ra vườn trước nhé.');
+        if (player.gestureUntil > now) return error(socket, 'Chờ bạn thú thực hiện xong hành động.');
+        const result = diveEvent(room, player, message, now);
+        if (result.problem) return error(socket, result.problem);
+        if (result.sea) broadcast(room, { type: 'sea', id: player.id, ...result.sea });
+        if (result.winners) { bank.save(); for (const { friend, notice } of result.winners) { walletUpdate(friend); send(friend.socket, { type: 'notice', message: notice }); } }
+        if (result.notice) send(socket, { type: 'notice', message: result.notice });
+        return;
+      }
+      if (isDeep(player) && ['house', 'poop', 'gesture', 'castle'].includes(message.type)) return error(socket, 'Lên bờ rồi hãy làm nhé.');
       if (message.type === 'castle') {
         if (isAway(room, player) || player.ride) return error(socket, 'Xuống bãi cát trước nhé.');
         const result = buildCastle(room, player, now);
@@ -791,6 +809,7 @@ export function createGameServer({ lotoInterval = 4000, reconnectMs = 60000, bot
         }
       }
       carry(room);
+      updateSea(room, now, (player, notice, save) => { if (save) { bank.save(); walletUpdate(player); } send(player.socket, { type: 'notice', message: notice }); });
       if (updateFun(room, now, { paid: player => { bank.save(); walletUpdate(player); }, tell: (player, event) => send(player.socket, event), seconds: advance / 1000 })) funUpdate(room);
       if (room.fun.karts.phase === 'run' && !(room.tick % 2)) { broadcast(room, kartsMotion(room.fun.karts, now)); room.fun.karts.bumps = []; }
       if (updateHunt(room, now)) huntUpdate(room);

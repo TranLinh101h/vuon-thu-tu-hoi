@@ -2,7 +2,8 @@ import { dyeNames, dyes, dyeSlots, faces, fishPrices, looksKept, market, nearMar
 import { bedPrices, bedState, careLabels, crops, finds, fits, goods, goodsCount, goodsValue, isTreeSpot, nearestBed, nextCare, openBed, reach as bedReach, spotsPerField, tools } from './farm.mjs';
 import { canDeliver, dayOf, delivered, ordersOf, stockOf } from './orders.mjs';
 import { beasts, findAt, findReach, findSpots, herd, petReach } from './wild.mjs';
-import { drawMini, drawWhole, landmarks, landPicture } from './map.mjs';
+import { drawMini, drawWhole, landPicture, placesAt } from './map.mjs';
+import { chapters, discoveries } from './notebook.mjs';
 import { createSound } from './sound.mjs';
 import { createPrediction, createTimeline, createTrack } from './motion.mjs';
 import { straighten, walkRoute } from './route.mjs';
@@ -12,7 +13,7 @@ import { racePace } from './park.mjs';
 import { closeGesturePose, createTableScene, drawAnimal, drawGardenMotion, drawFace, drawMarket, drawChatBubble, drawCloseGesture, drawFishing, drawLoveHouse, loadIllustrations, makeBackground,
   seatPositions, stageHeight, stageWidth } from './art.mjs';
 import { bedOf, botAnimals, bounds, canFish, closeActions, gardenActions, height, inGestureRange, loveHouse, move, nearby,
-  fields, nearHouse, paceAt, pondDistance, poopDuration, regionAt, regions, roomCapacity, speed, tables, width } from './world.mjs';
+  fields, nearHouse, paceAt, pondDistance, poopDuration, regionAt, regions, roomCapacity, speed, tables, width, zoneOf } from './world.mjs';
 
 const element = id => document.getElementById(id);
 let canvas = element('garden');
@@ -144,15 +145,16 @@ function renderUtility() {
       const done = Boolean(sessionStorage.getItem(goalKey() + '/' + id));
       content.append(node('p', (done ? '✓  ' : '○  ') + label, done ? 'goal-done' : ''));
     }
-    const places = Object.entries(regions).filter(([id]) => id !== 'village'), notebook = [...places, ...Object.entries(beasts)];
-    content.append(node('strong', '📖 Sổ khám phá · ' + notebook.filter(([id]) => wallet.found.includes(id)).length + '/' + notebook.length));
-    const pages = node('div', '', 'notebook');
-    for (const [id, { icon, label, likes, region: home }] of notebook) {
-      const known = wallet.found.includes(id), card = node('span', known ? icon : '❔', known ? 'known' : '');
-      card.append(node('b', known || !home ? label : '???'), node('small', known && likes ? 'thích ' + goods[likes].icon : home ? 'ở ' + regions[home].label : known ? 'đã đến' : 'chưa đến'));
-      pages.append(card);
+    content.append(node('strong', '📖 Sổ khám phá · ' + discoveries.filter(id => wallet.found.includes(id)).length + '/' + discoveries.length));
+    for (const { title, entries } of chapters) {
+      const pages = node('div', '', 'notebook');
+      for (const [id, { icon, label, likes, region: home, way }] of Object.entries(entries)) {
+        const known = wallet.found.includes(id), card = node('span', known ? icon : '❔', known ? 'known' : '');
+        card.append(node('b', known || !home ? label : '???'), node('small', known && likes ? 'thích ' + goods[likes].icon : home ? 'ở ' + regions[home].label : known ? 'đã đến' : way ?? 'chưa đến'));
+        pages.append(card);
+      }
+      content.append(node('span', title, 'chapter'), pages);
     }
-    content.append(pages);
   }
 }
 let tableSeats = [];
@@ -1254,6 +1256,7 @@ function startTrip(destination, reach, arrival) {
   if (garden.visitors.includes(identity)) return toast('Ra khỏi nhà trước nhé.');
   if (self.confirmed.fun) return toast('Chơi xong trò này đã nhé.');
   if (self.confirmed.behind) return toast('Xuống xe rồi tự đi nhé.');
+  if (zoneOf(self.confirmed) !== zoneOf(destination)) return toast('Nổi lên mặt nước trước nhé.');
   stopMovement();
   const distance = p => Math.hypot(p.x-destination.x, p.y-destination.y);
   if (distance(self.confirmed)<=reach) return arrival();
@@ -1400,7 +1403,7 @@ const extras = createExtras({ element, node, button, send, toast, sound, startTr
 let heading = 0, mapDrawnAt = 0;
 const mapState = () => {
   const field = ownField();
-  return { x: self.x, y: self.y, heading, others: drawnPlayers.filter(player => player.id !== identity && player.online), field: field === undefined ? null : fields[field], path: route?.path };
+  return { x: self.x, y: self.y, heading, others: drawnPlayers.filter(player => player.id !== identity && player.online && zoneOf(player) === zoneOf(self)), field: field === undefined || zoneOf(self) !== 'land' ? null : fields[field], path: route?.path };
 };
 let mapPicture;
 function refreshMap(now, input) {
@@ -1422,7 +1425,7 @@ function openMap() {
   if (!self || dialog.open) return;
   stopMovement();
   mapToLand = drawWhole(element('map-canvas'), mapState());
-  const field = ownField(), places = [...(field === undefined ? [] : [{ icon: '⭐', label: 'Vườn của bạn', ...fields[field], reach: 40 }]), { ...regions.village, reach: 60 }, ...landmarks];
+  const field = ownField(), places = zoneOf(self) !== 'land' ? placesAt(self) : [...(field === undefined ? [] : [{ icon: '⭐', label: 'Vườn của bạn', ...fields[field], reach: 40 }]), { ...regions.village, reach: 60 }, ...placesAt(self)];
   element('map-places').replaceChildren(...places.map(place => button(place.icon + ' ' + place.label, () => travel(place, place.reach))));
   sound.play('open');
   element('map-panel').showModal();
@@ -1652,7 +1655,7 @@ function placePlayers(now, seconds, input) {
   const time = timeline.at(now), driver = self?.confirmed?.behind && sprites.get(self.confirmed.behind);
   // On the back seat the driver decides where to go.
   if (driver) Object.assign(self, (({ x, y }) => ({ x, y }))(driver.sample(time)));
-  else if (self?.confirmed) self.advance(input, seconds, now, self.confirmed.ride, self.confirmed.fun ? racePace(self, self.confirmed.boost) : 1);
+  else if (self?.confirmed) self.advance(input, seconds, now, self.confirmed.ride, self.confirmed.fun ? racePace(self, self.confirmed.boost) : self.confirmed.pace);
   const players = roster.filter(player => !garden.visitors.includes(player.id)).map(player => {
     if (poses.has(player.id)) return { ...player, ...poses.get(player.id), vx: 0, vy: 0, speed: 0 };
     if (player.behind) {
@@ -1803,7 +1806,7 @@ function frame(now) {
   if (self && identity) {
     sound.nature(now, region, pondDistance(self) < 1.9);
     const own = drawnPlayers.find(player => player.id === identity);
-    if (own && !sitting) sound.walk(now, own.speed ?? 0, region === 'savanna' || region === 'village' ? 'sand' : 'grass');
+    if (own && !sitting) sound.walk(now, own.speed ?? 0, zoneOf(self) === 'deep' ? 'paddle' : region === 'savanna' || region === 'village' ? 'sand' : 'grass');
   }
   const near = tableInReach();
   const join = element('near-table');
@@ -1837,6 +1840,7 @@ function frame(now) {
     garden.houseActive ? '💕 Nhà tình yêu đang sáng' :
     inside ? '🏠 Ra ngoài · đang chờ bạn' : '🏠 Vào Nhà tình yêu';
   if (houseButton.textContent !== houseLabel) houseButton.textContent = houseLabel;
+  element('poop-action').hidden = !identity || zoneOf(self?.confirmed ?? { y: 0 }) === 'deep';
   element('poop-action').disabled = inside || !active || poopEffects.has(identity);
   if (!identity && ctx) {
     const hero = element('hero-pet').getContext('2d');hero.clearRect(0,0,300,220);

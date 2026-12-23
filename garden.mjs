@@ -140,6 +140,8 @@ export function updateGarden(garden, players, now, step, makeId) {
         (destination.y - child.y) * (predecessor.y - child.y);
       if (towardLeader > 0) travel = Math.min(travel, gapBetween(child, predecessor) - bodyGap);
     }
+    // Nobody follows a diver or a climber out of the garden: the little ones wait where they are.
+    if (!waiting && Math.abs(predecessor.y - child.y) > 3000) { child.trail = undefined; continue; }
     const following = waiting ? null : predecessor.id;
     if (child.following !== following) {
       child.following = following;

@@ -1,6 +1,6 @@
 import { crops, finds, goods } from './farm.mjs';
 import { fishPrices } from './market.mjs';
-import { seeded } from './world.mjs';
+import { regions, seeded } from './world.mjs';
 
 /** Days change at midnight in Vietnam. */
 export const dayOf = now => Math.floor((now + 7 * 3600000) / 86400000);
@@ -14,7 +14,7 @@ export function ordersOf(day) {
   const next = seeded(day * 7919 + 13), pick = list => list[Math.floor(next() * list.length)], many = (low, high) => low + Math.floor(next() * (high - low + 1));
   const crop = (from, low, high) => { const id = pick(beds.slice(from * third, (from + 1) * third)); return { id, icon: crops[id].icon, label: crops[id].label, count: many(low, high) }; };
   const fish = (low, high) => { const name = pick(Object.keys(fishPrices).filter(entry => entry.startsWith('cá ') && fishPrices[entry] < 8)); return { fish: name, icon: '🐟', label: name[0].toUpperCase() + name.slice(1), count: many(low, high) }; };
-  const find = (low, high) => { const id = pick(Object.keys(finds).filter(entry => finds[entry].region && finds[entry].sell <= 5)); return { id, icon: finds[id].icon, label: finds[id].label, count: many(low, high) }; };
+  const find = (low, high) => { const id = pick(Object.keys(finds).filter(entry => finds[entry].region && !regions[finds[entry].region].zone && finds[entry].sell <= 5)); return { id, icon: finds[id].icon, label: finds[id].label, count: many(low, high) }; };
   const wishes = [[crop(0, 4, 6)], [crop(1, 2, 3), fish(1, 2)], [crop(2, 2, 3), crop(1, 2, 3), find(2, 3)]];
   return wishes.map((items, index) => {
     const value = items.reduce((sum, item) => sum + worth(item) * item.count, 0);

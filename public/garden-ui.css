@@ -200,7 +200,7 @@ body { background:#f1ecda; }
 .minimap span { position:absolute; left:50%; bottom:4px; transform:translateX(-50%); padding:1px 9px; border-radius:10px; background:#fffbe9e6; color:#54412f; font-size:11.5px; font-weight:750; white-space:nowrap; }
 #map-panel { width:min(980px,96vw); max-height:96dvh; overflow:auto; }
 #map-panel .muted { margin:4px 0 8px; font-size:.82rem; }
-#map-canvas { display:block; width:100%; max-width:calc((100dvh - 236px) * 1.409); margin:0 auto; border-radius:16px; border:4px solid #d8b67c; cursor:pointer; }
+#map-canvas { display:block; width:auto; height:auto; max-width:100%; max-height:calc(100dvh - 236px); margin:0 auto; border-radius:16px; border:4px solid #d8b67c; cursor:pointer; }
 #map-places { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; justify-content:center; }
 #seed-panel { width:min(680px,95vw); max-height:94dvh; overflow:auto; }
 .seed-kind { display:block; margin-top:10px; }
@@ -239,8 +239,8 @@ body { background:#f1ecda; }
   .minimap { top:44px; right:calc(max(5px,env(safe-area-inset-right)) + 51px); width:112px; border-width:3px; border-radius:14px; }
   .minimap span { font-size:9.5px; padding:0 6px; bottom:2px; }
   #map-panel { padding:6px 10px; } #map-panel .muted { display:none; }
-  #map-panel[open] { display:grid; grid-template-columns:auto 1fr; gap:4px 10px; } #map-panel .game-heading { grid-column:1/-1; }
-  #map-canvas { width:auto; height:calc(100dvh - 70px); max-width:none; margin:0; } #map-places { flex-direction:column; flex-wrap:nowrap; justify-content:start; overflow:auto; max-height:calc(100dvh - 70px); margin:0; }
+  #map-panel[open] { display:grid; grid-template-columns:minmax(0,auto) minmax(150px,1fr); align-items:start; gap:4px 10px; } #map-panel .game-heading { grid-column:1/-1; }
+  #map-canvas { max-height:calc(100dvh - 70px); margin:0; } #map-places { flex-direction:column; flex-wrap:nowrap; justify-content:start; overflow:auto; max-height:calc(100dvh - 70px); margin:0; }
   #map-places .button { flex:none; }
   #closet { padding:8px 12px; } .closet-layout { grid-template-columns:26% 1fr; margin-top:6px; } .mirror { align-self:start; padding-bottom:6px; }
   #closet-items { max-height:calc(100dvh - 125px); grid-template-columns:repeat(auto-fill,minmax(100px,1fr)); }
@@ -261,7 +261,19 @@ body { background:#f1ecda; }
 /* Questions from friends. */
 .banner { position:absolute; z-index:3; left:50%; top:18%; transform:translateX(-50%); display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:8px; max-width:88%; padding:10px 14px; border-radius:20px; background:#fffbe9f5; border:3px solid #ffd35e; box-shadow:0 5px 16px #3b563860; color:#54412f; }
 .banner[hidden] { display:none; }
-#map-canvas { max-width:calc((100dvh - 236px) * 1.403); }
+/* Diving: the air that is left, and the curtain between the parts of the world. */
+.air { position:absolute; z-index:2; left:50%; top:max(12px,2.2vh); transform:translateX(-50%); display:grid; grid-template-columns:auto minmax(120px,24vw); align-items:center; column-gap:8px; padding:5px 14px 6px 10px; border-radius:20px; background:#0f4a66d9; color:#eafaff; border:2px solid #9fe6f5; pointer-events:none; }
+.air[hidden] { display:none; }
+.air i { grid-row:1 / 3; font-size:22px; font-style:normal; }
+.air-bar { height:12px; overflow:hidden; border-radius:8px; background:#062b3dc0; }
+.air-bar b { display:block; height:100%; border-radius:8px; background:linear-gradient(#d5fbff,#56d3ee); transform-origin:left; }
+.air small { font-size:.76rem; line-height:1.35; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.air.fill .air-bar b { background:linear-gradient(#f1fff0,#7fe39a); }
+.air.low { border-color:#ff8f7d; } .air.low .air-bar b { background:linear-gradient(#ffd9c7,#ff6a55); }
+.curtain { position:absolute; inset:0; z-index:4; pointer-events:none; opacity:0; background:radial-gradient(#e9fbff,#4fb9d6 55%,#1c6c93); }
+.curtain.open { animation:curtain 1.1s ease-out; }
+@keyframes curtain { 0%,22% { opacity:1; } 100% { opacity:0; } }
+.chapter { display:block; margin:10px 0 5px; font-weight:700; }
 /* The park: what is going on, and the sight of the bow. */
 .fun-panel { position:absolute; z-index:2; left:50%; top:max(58px,9vh); transform:translateX(-50%); display:grid; justify-items:center; gap:3px; max-width:min(520px,62vw); padding:8px 16px 9px; border-radius:20px; background:#fffbe9ee; border:3px solid #ff9dbb; box-shadow:0 4px 14px #3b563850; color:#54412f; text-align:center; }
 .fun-panel[hidden],.sight[hidden] { display:none; }

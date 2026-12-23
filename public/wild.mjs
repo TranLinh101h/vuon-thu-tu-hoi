@@ -1,6 +1,7 @@
 import { finds } from './farm.mjs';
 import { inCourt } from './beach.mjs';
-import { canMove, inSea, pier, regions, seeded } from './world.mjs';
+import { isClear } from './deep.mjs';
+import { canMove, inSea, pier, regionAt, regions, seeded } from './world.mjs';
 
 /** `big` animals tower over the pets. `likes` is the food that earns a gift. */
 export const beasts = {
@@ -36,12 +37,23 @@ export function beastAt(index, time) {
 }
 
 const wait = 150000;
+/** Eight spots spread over a zone away from the land. They have random numbers of their own, so older spots never move. */
+function scatter(kind, region) {
+  const next = seeded(4712 + region.length * 97 + region.charCodeAt(0)), home = regions[region], list = [];
+  for (let tries = 0; list.length < 8 && tries < 600; tries++) {
+    const x = Math.round(home.x + (next() - .5) * 1300), y = Math.round(home.y + (next() - .5) * 760);
+    if (!canMove(x, y) || regionAt({ x, y }) !== region || home.zone === 'deep' && !isClear(x, y) || list.some(spot => Math.hypot(spot.x - x, spot.y - y) < 150)) continue;
+    list.push({ x, y, kind, region });
+  }
+  return list;
+}
 /** Fixed spots where something grows back every few minutes. */
 export const findSpots = (() => {
   const next = seeded(4711), list = [];
   for (const [kind, { region }] of Object.entries(finds)) {
     if (!region) continue;
     const home = regions[region];
+    if (home.zone) { list.push(...scatter(kind, region)); continue; }
     for (let tries = 0, made = 0; made < (region === 'beach' ? 5 : 9) && tries < 400; tries++) {
       const angle = next() * Math.PI * 2, far = 60 + next() * 400;
       const x = Math.round(home.x + Math.cos(angle) * far), y = Math.round(home.y + Math.sin(angle) * far);
@@ -55,7 +67,8 @@ export const findSpots = (() => {
 })();
 /** What lies on a spot now. `cycle` changes each time it grows back. */
 export function findAt(index, time) {
-  const cycle = Math.floor((time + index * 13007) / wait);
+  // Finds of the sea and the mountain are worth more and take longer.
+  const cycle = Math.floor((time + index * 13007) / (regions[findSpots[index].region].zone ? wait * 2.4 : wait));
   return { cycle, kind: seeded(index * 599 + cycle * 8191)() < .09 ? 'crystal' : findSpots[index].kind };
 }
 export const findReach = 62;

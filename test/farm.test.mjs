@@ -7,7 +7,8 @@ import { accounts } from '../economy.mjs';
 import { bedState, crops, goods, nextCare, sow, water, wetFor, wormChance } from '../public/farm.mjs';
 import { deliver, ordersOf } from '../public/orders.mjs';
 import { beastAt, findAt, findSpots, herd } from '../public/wild.mjs';
-import { bedOf, bounds, canMove, fields, gates, move, regions, woods } from '../public/world.mjs';
+import { bedOf, bounds, canMove, fields, gates, move, regions, woods, zoneOf } from '../public/world.mjs';
+import { below } from '../public/deep.mjs';
 import { straighten, walkRoute } from '../public/route.mjs';
 import { market, slots, wardrobe } from '../public/market.mjs';
 import { explore, farmView, meetBeast, pickUp, sellGoods, tend } from '../farming.mjs';
@@ -111,11 +112,11 @@ test('wild animals walk smoothly and stay inside their clearing', () => {
   }
 });
 
-test('every place, bed and find can be reached on foot from the village', () => {
-  const start = { x: 410, y: 363 };
+test('every place, bed and find can be reached from the village, or from where a dive begins', () => {
+  const starts = { land: { x: 410, y: 363 }, deep: below({ x: 712, y: 2010 }) };
   const spots = [...Object.values(regions), ...findSpots, ...fields.flatMap((_, field) => [0, 5].map(bed => bedOf(field, bed)))];
   for (const spot of spots) {
-    const route = walkRoute(start, spot, 48);
+    const start = starts[zoneOf(spot)], route = walkRoute(start, spot, 48);
     assert.ok(route, spot.x + ',' + spot.y);
     straighten(start, route);
   }

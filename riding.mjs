@@ -1,6 +1,7 @@
 import { dockAt, landingAt } from './public/beach.mjs';
 import { bikes, inviteReach, inviteTime } from './public/bikes.mjs';
 import { nearMarket, spendable } from './public/market.mjs';
+import { isDeep } from './public/deep.mjs';
 import { inSea, openPosition } from './public/world.mjs';
 import { gardenActors } from './garden.mjs';
 import { isAway } from './whereabouts.mjs';
@@ -51,7 +52,7 @@ export function rideEvent(room, player, { mode, item, target, from }, now) {
   }
   if (mode === 'on') {
     if (!wallet.bike) return { problem: 'Bạn chưa có xe đạp. Mua ở quầy hàng nhé.' };
-    if (inSea(player)) return { problem: 'Lên bờ rồi hãy đạp xe nhé.' };
+    if (inSea(player) || isDeep(player)) return { problem: 'Lên bờ rồi hãy đạp xe nhé.' };
     player.ride = wallet.bike;
     player.castAt = 0;
     return {};

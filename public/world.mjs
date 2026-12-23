@@ -1,13 +1,14 @@
+import { canDive, deepRegion, isDeep } from './deep.mjs';
+import { bounds, coast, radius, seeded, shoreline } from './ground.mjs';
+
+export { bounds, coast, radius, seeded, shoreline };
 export const width = 900;
 export const height = 560;
-/** The whole land. The village garden keeps its own 900 × 560 square in the middle. */
-export const bounds = { left: -1100, right: 3320, top: -800, bottom: 2350 };
 /** The land before the park and the beach were added. Its trees keep their old places. */
 const heartland = { left: -1100, right: 2000, top: -800, bottom: 1400 };
 /** Openings in the village fence. `at` runs along the side. */
 export const gates = { left: 348, right: 350, top: 680, bottom: 590 };
 const gateHalf = 38, fence = 28;
-export const radius = 14;
 export const childRadius = 9;
 export const speed = 145;
 export const animals = ['corgi', 'cat', 'rabbit', 'panda', 'duck', 'fox'];
@@ -112,15 +113,13 @@ export const bedOf = (field, index) => index < 9 ? { x: fields[field].x + (index
   { x: orchard.x + (index - 9.5) * 100, y: orchard.y + (field - 2.5) * 76 };
 export const barn = { x: 860, y: 1230 };
 
-/** The sea starts south of this line. The painted land uses the same two waves. */
-export const coast = { base: 1740, waves: [[28, 230], [9, 97]] };
-export const shoreline = x => coast.base + coast.waves.reduce((sum, [high, long]) => sum + Math.sin(x / long) * high, 0);
 export const beachTop = 1430;
 export const island = { x: 1240, y: 2110, r: 120 };
 export const pier = { x: 640, half: 30, top: 1640, bottom: 1905 };
 const onPier = ({ x, y }) => Math.abs(x - pier.x) < pier.half && y > pier.top && y < pier.bottom;
+/** On the water. The sea floor below is a place of its own. */
 export function inSea(point) {
-  return point.y > coast.base - 40 && point.y > shoreline(point.x) && !onPier(point) && Math.hypot(point.x - island.x, point.y - island.y) > island.r;
+  return point.y > coast.base - 40 && !isDeep(point) && point.y > shoreline(point.x) && !onPier(point) && Math.hypot(point.x - island.x, point.y - island.y) > island.r;
 }
 /** Boats float on open water and stop at the sand, the island and the pier. */
 export function canSail(x, y) {
@@ -165,8 +164,15 @@ export const regions = {
   maple: { label: 'Rừng Phong', icon: '🍁', x: -560, y: 20, r: 200, color: '#dfb56c', tree: 'maple' },
   park: { label: 'Khu vui chơi', icon: '🎡', x: 2250, y: 290, color: '#b9dd8c', tree: 'leafy' },
   beach: { label: 'Bãi biển', icon: '🏖️', x: 640, y: 1560, color: '#f3e0ae', tree: 'palm' },
+  // Zones of their own, far away from the land. `way` tells how to get there.
+  reef: { label: 'Rạn san hô', icon: '🪸', x: 260, y: 8180, color: '#5fc8d8', zone: 'deep', way: 'Lặn ở Bãi biển' },
+  kelp: { label: 'Rừng tảo bẹ', icon: '🌿', x: 1590, y: 8260, color: '#3f9f8f', zone: 'deep', way: 'Lặn ở Bãi biển' },
+  wreck: { label: 'Xác tàu đắm', icon: '⚓', x: 2740, y: 8260, color: '#33658f', zone: 'deep', way: 'Lặn xa về phía đông' },
 };
+/** Areas away from the land: people only see and reach others in the same one. */
+export const zoneOf = point => isDeep(point) ? 'deep' : 'land';
 export function regionAt({ x, y }) {
+  if (isDeep({ y })) return deepRegion(x);
   if (x > -40 && x < width + 40 && y > -40 && y < height + 40) return 'village';
   if (y > beachTop) return 'beach';
   if (x > 2040) return 'park';
@@ -181,15 +187,6 @@ export const hut = { label: 'Chòi thợ săn', icon: '🏹', x: 790, y: -72, wa
 export const nearHut = point => Math.hypot(point.x - hut.x, point.y - hut.y) <= 82;
 const inHut = (x, y, room) => x > hut.wall[0] - room && x < hut.wall[2] + room && y > hut.wall[1] - room && y < hut.wall[3] + room;
 
-/** Repeatable random numbers, equal on the server and in every browser. */
-export function seeded(seed) {
-  return () => {
-    seed = seed + 0x6D2B79F5 | 0;
-    let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
-    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
-    return ((t ^ t >>> 14) >>> 0) / 4294967296;
-  };
-}
 /** Forest trees: a jittered grid that leaves trails, clearings, water, fields and the village free. */
 export const woods = (() => {
   const next = seeded(77), list = [];
@@ -244,6 +241,7 @@ function hitsFence(x, y) {
 }
 
 export function canMove(x, y) {
+  if (isDeep({ y })) return canDive(x, y);
   if (x < bounds.left + radius || x > bounds.right - radius || y < bounds.top + radius || y > bounds.bottom - radius) return false;
   if (hitsFence(x, y)) return false;
   if (x > heartland.right) for (const [left, top, right, bottom] of yards) if (x > left - radius && x < right + radius && y > top - radius && y < bottom + radius) return false;
@@ -272,9 +270,9 @@ export function openPosition(preferred, actors) {
 }
 
 /** How fast each way of getting about is, compared with walking. */
-export const paces = { swim: .62, bike: 1.8, boat: 1.45 };
+export const paces = { swim: .62, bike: 1.8, boat: 1.45, dive: .8 };
 /** ride: nothing on foot, 'boat', or anything else for a bicycle. A bicycle is put away in the water. */
-export const paceAt = (point, ride) => ride === 'boat' ? paces.boat : inSea(point) ? paces.swim : ride ? paces.bike : 1;
+export const paceAt = (point, ride) => isDeep(point) ? paces.dive : ride === 'boat' ? paces.boat : inSea(point) ? paces.swim : ride ? paces.bike : 1;
 
 /** Shifts a point as far as the ground allows, sliding along whatever is in the way. */
 export function slide(point, dx, dy, ride) {

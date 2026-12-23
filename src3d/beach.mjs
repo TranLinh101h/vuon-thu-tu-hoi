@@ -11,7 +11,7 @@ const rod = (from, to, r = .03, sides = 6) => {
   return new THREE.CylinderGeometry(r, r, a.distanceTo(b), sides).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize())).translate(...a.lerp(b, .5));
 };
 /** An open hull: rings of points that get narrower towards both ends. +z is the bow. */
-function hull(wide, long, deep, grow = 0) {
+export function hull(wide, long, deep, grow = 0) {
   const rings = 14, sides = 9, position = [], index = [];
   for (let i = 0; i <= rings; i++) {
     const t = i / rings * 2 - 1, w = (wide + grow) * Math.pow(Math.max(0, 1 - Math.abs(t) ** 2.6), .62) + .015, rise = Math.max(0, Math.abs(t) - .35) ** 2 * .42, low = (deep + grow) * (1 - Math.abs(t) ** 4 * .75);

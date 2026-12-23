@@ -26,6 +26,9 @@ export const areas = {
   'Khu vui chơi': () => ({ players: friends(2250, 290) }),
   'Bãi biển': () => ({ players: friends(640, 1560) }),
   'Đảo dừa': () => ({ players: friends(1240, 2110) }),
+  'Rạn san hô': () => ({ players: friends(200, 8230) }),
+  'Rừng tảo bẹ': () => ({ players: friends(1640, 8330) }),
+  'Xác tàu đắm': () => ({ players: friends(2640, 8330) }),
 };
 
 /** Opens the 3D view and returns a function that draws one area and tells what it cost. */

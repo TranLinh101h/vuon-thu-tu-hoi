@@ -24,15 +24,15 @@ const longestGuess = 120;
 
 /** Recent server positions of one animal, drawn slightly in the past so motion never stutters. */
 export function createTrack(first, time) {
-  const points = [{ time, x: first.x, y: first.y, push: first.push, ride: first.ride, boost: first.boost }];
+  const points = [{ time, x: first.x, y: first.y, push: first.push, ride: first.ride, pace: first.pace }];
   return {
-    add({ x, y, push, ride, boost }, time) {
+    add({ x, y, push, ride, pace }, time) {
       const last = points.at(-1);
       if (time <= last.time) return;
       if (Math.hypot(x - last.x, y - last.y) > 150) points.length = 0;
       // The server is silent while nothing moves, so the old position held until just before this one.
       else if (time - last.time > beat * 4) points.push({ ...last, time: time - beat, push: undefined });
-      points.push({ time, x, y, push, ride, boost });
+      points.push({ time, x, y, push, ride, pace });
       while (points.length > 24) points.shift();
     },
     sample(time) {
@@ -44,7 +44,7 @@ export function createTrack(first, time) {
         const { x = 0, y = 0 } = to.push ?? {};
         if (!x && !y) return { x: to.x, y: to.y, vx: 0, vy: 0, speed: 0 };
         const fresh = time - to.time < longestGuess * 2;
-        return { ...move(to, x, y, late, to.ride, to.boost), vx: x, vy: y, speed: fresh ? Math.min(1, Math.hypot(x, y)) : 0 };
+        return { ...move(to, x, y, late, to.ride, to.pace), vx: x, vy: y, speed: fresh ? Math.min(1, Math.hypot(x, y)) : 0 };
       }
       const span = to.time - from.time, step = (time - from.time) / span;
       const vx = (to.x - from.x) / span * 1000 / speed, vy = (to.y - from.y) / span * 1000 / speed;

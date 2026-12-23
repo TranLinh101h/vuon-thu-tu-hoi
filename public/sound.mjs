@@ -45,10 +45,19 @@ export const songs = {
   beach: { bpm: 96, style: 'drums', lead: 'marimba', second: 'flute', chords: 'C Am F G C Am Dm G  F G C Am F G C C',
     tune: 'E5 - . G5 . E5 C5 . | C5 - . E5 . C5 A4 . | A4 . C5 F5 - . E5 D5 | D5 - B4 . G4 - . . | E5 - . G5 . A5 G5 . | E5 - . C5 . A4 C5 . | D5 . F5 A5 - . G5 F5 | G5 - D5 . B4 - . . |' +
       'A5 - . C6 . A5 F5 . | B5 - . A5 G5 - D5 . | G5 . E5 C5 - . E5 G5 | A5 - E5 . C5 - . . | F5 . A5 C6 - . A5 F5 | G5 . B5 D6 - . B5 G5 | C6 - G5 . E5 . C5 . | C5 - - - . . . .' },
+  reef: { bpm: 92, style: 'waltzy', lead: 'bell', second: 'flute', chords: 'F Am Bb C F Dm Gm C  Dm Am Bb F Gm Bb C F',
+    tune: 'C5 - F5 - A5 - G5 F5 | E5 - C5 - A4 - . . | D5 - F5 - Bb5 - A5 F5 | G5 - - - . . . . | A5 - C6 - A5 - F5 - | D5 - F5 - A5 - . . | Bb5 - A5 G5 - F5 D5 - | E5 - G5 - C5 - . . |' +
+      'F5 - A5 - D5 - F5 - | E5 - A5 - C5 - . . | D5 - Bb5 - A5 - F5 - | C5 - F5 - A5 - . . | G5 - Bb5 - A5 G5 F5 - | D5 - F5 - Bb5 - . . | G5 - E5 - G5 - Bb5 - | A5 - F5 - - - . .' },
+  wreck: { bpm: 84, style: 'tiptoe', lead: 'marimba', second: 'bell', chords: 'Dm Am Dm Gm Dm Bb A Dm  Bb F Gm Dm Bb Gm A Dm',
+    tune: 'D5 - . F5 A5 - . . | E5 - . C5 A4 - . . | D5 F5 A5 - . F5 D5 . | G5 - . D5 Bb4 - . . | A5 - . D5 F5 - . . | D5 - F5 . Bb5 - A5 . | C#5 - E5 . A5 - . . | D5 - . . D5 - . . |' +
+      'Bb5 - . F5 D5 - . . | A5 - . F5 C5 - . . | G5 Bb5 - . A5 G5 . . | F5 - A5 . D5 - . . | F5 - Bb5 . A5 . F5 . | G5 - . Bb4 D5 - . . | E5 - C#5 . A4 - . . | D5 - - - . . . .' },
   table: { bpm: 132, style: 'swing', lead: 'marimba', second: 'whistle', chords: 'C Am Dm G C Am Dm G  F F C A Dm G C G',
     tune: 'E5 . G5 A5 . G5 E5 . | C5 . E5 G5 . E5 C5 . | D5 . F5 A5 . F5 D5 . | B4 . D5 G5 . . . . | E5 G5 . C6 . A5 G5 . | E5 . C5 E5 . A5 . . | F5 A5 . G5 F5 . D5 . | G5 . F5 D5 . B4 . . |' +
       'A5 . C6 A5 . F5 A5 . | A5 G5 F5 . C5 . . . | G5 . C6 G5 . E5 G5 . | C#5 E5 A5 . . G5 . . | F5 . A5 F5 . D5 F5 . | B4 D5 F5 . G5 . . . | E5 . C5 . G4 . C5 . | C5 - . . G4 . B4 .' },
 };
+
+/** Areas that borrow the song of another one. */
+const alike = { kelp: 'reef' };
 
 const loudness = { music: .5, fx: 1.25 };
 /** Plays everything into `ctx`, which can also be an OfflineAudioContext. */
@@ -211,6 +220,9 @@ export function createSynth(ctx, output = ctx.destination) {
     win: v => { melody(['G4', 'C5', 'E5', 'G5', 'E5', 'G5', 'C6'], .1, .3, .5 * v, 'marimba'); for (let i = 0; i < 5; i++) noise({ at: ctx.currentTime + .7 + i * .09, from: some(2500, 6000), length: .12, volume: .08 * v, q: .7 }); },
     lose: v => { [392, 370, 349, 311].forEach((f, i) => tone({ at: ctx.currentTime + i * .17, from: f, to: f * .96, length: i === 3 ? .5 : .16, volume: .11 * v, type: 'triangle', wobble: i === 3 ? 9 : 0 })); },
     oops: v => { tone({ from: 330, to: 250, length: .11, volume: .11 * v, type: 'triangle' }); tone({ at: ctx.currentTime + .11, from: 250, to: 190, length: .14, volume: .11 * v, type: 'triangle' }); },
+    paddle: v => { noise({ from: 420, to: 760, length: .2, volume: .1 * v, q: .9, type: 'lowpass' }); for (let i = 0; i < 2; i++) tone({ at: ctx.currentTime + .05 + i * .07, from: some(420, 700), to: some(900, 1400), length: .06, volume: .05 * v }); },
+    bubbles: v => { for (let i = 0; i < 7; i++) tone({ at: ctx.currentTime + i * some(.06, .11), from: some(300, 800), to: some(900, 1700), length: .07, volume: .05 * v }); },
+    whale: v => { tone({ from: 190, to: 310, length: 1.1, volume: .07 * v, attack: .3, wobble: 8 }); tone({ at: ctx.currentTime + 1, from: 310, to: 150, length: 1.3, volume: .07 * v, attack: .1, wobble: 12 }); },
     bird: v => { const f = some(1900, 2900); for (let i = 0, count = 2 + Math.floor(Math.random() * 4); i < count; i++) tone({ at: ctx.currentTime + i * .13, from: f * some(.9, 1.1), to: f * some(1.15, 1.45), length: .085, volume: .028 * v }); },
     frog: v => { for (const late of [0, .19]) tone({ at: ctx.currentTime + late, from: 210, to: 290, length: .13, volume: .06 * v, type: 'sawtooth', wobble: 60, wobbleRate: 42, filter: { from: 1100, q: 4 } }); },
     cricket: v => { for (let i = 0; i < 6; i++) tone({ at: ctx.currentTime + i * .055, from: 4300, length: .03, volume: .02 * v }); },
@@ -281,18 +293,19 @@ export function createSound({ store = localStorage, changed = () => {} } = {}) {
       store.setItem('vuon/' + kind, value ? '1' : '0');
       wake(); levels(); changed();
     },
-    area(name) { wanted = songs[name] ? name : 'village'; },
+    area(name) { wanted = songs[alike[name] ?? name] ? alike[name] ?? name : 'village'; },
     duck(value) { if (ducked !== value) { ducked = value; levels(); } },
     /** Footsteps while walking. */
     walk(now, pace, surface) {
       if (pace < .05 || now - walkedAt < 330 - pace * 90) return;
       walkedAt = now; play(surface, .5 + pace * .5);
     },
-    /** Birds, frogs and crickets now and then. */
+    /** Birds, frogs and crickets now and then, bubbles and far whales under water. */
     nature(now, area, nearWater) {
       if (now < natureAt) return;
       natureAt = now + 2600 + Math.random() * 5200;
-      if (nearWater && Math.random() < .6) play('frog');
+      if (['reef', 'kelp', 'wreck'].includes(area)) play(Math.random() < (area === 'wreck' ? .4 : .15) ? 'whale' : 'bubbles');
+      else if (nearWater && Math.random() < .6) play('frog');
       else play(area === 'mushroom' || area === 'savanna' && Math.random() < .5 ? 'cricket' : 'bird');
     },
     stop() { clearInterval(timer); synth?.ctx.close(); },

@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { barn, bedOf, fields, orchard } from '../public/world.mjs';
 import { bedState, crops, isTreeSpot, mostBeds, nextCare, openBed, spotsPerField } from '../public/farm.mjs';
-import { findAt, findSpots } from '../public/wild.mjs';
 import { clock, repeated, shadows, toon } from './materials.mjs';
 import { build, drum, orb, seeThrough, slab, textPlate } from './scenery.mjs';
 import { toX, toZ } from './layout.mjs';
@@ -136,23 +135,6 @@ export function createFarmland(library, scene) {
   group.add(sprout, house);
   house.traverse(node => { if (node.isMesh) node.castShadow = true; });
 
-  const treasure = {
-    pinecone: library.geometry['prop-pinecone'], mushroom: library.geometry['prop-morel'],
-    bamboo: build([[new THREE.ConeGeometry(.13, .4, 9).translate(0, .2, 0), '#b9d98a'], [new THREE.ConeGeometry(.14, .22, 9).translate(0, .11, 0), '#a5764c'], [new THREE.ConeGeometry(.1, .24, 8).translate(.15, .12, .04), '#c8e29a']]),
-    feather: build([[new THREE.SphereGeometry(1, 9, 7).scale(.09, .3, .03).rotateZ(-.4).translate(.05, .32, 0), '#7fc3e8'], [new THREE.SphereGeometry(1, 9, 7).scale(.05, .2, .035).rotateZ(-.4).translate(.07, .37, .01), '#fff3c4'], [drum(.012, .012, .3, 0, 0, 0, 5).rotateZ(-.4).translate(-.06, .1, 0), '#fffaf0']]),
-    leaf: build([...[-1.1, -.55, 0, .55, 1.1].map((a, i) => [new THREE.ConeGeometry(.09, .3 - Math.abs(i - 2) * .05, 4).scale(1, 1, .25).translate(0, .15, 0).rotateZ(a).translate(0, .16, 0), i % 2 ? '#f0683a' : '#e44c35']), [drum(.014, .014, .18, 0, .09, 0, 5), '#a4532f']]),
-    shell: build([...[-2, -1, 0, 1, 2].map(i => [new THREE.SphereGeometry(1, 8, 6).scale(.055, .19 - Math.abs(i) * .018, .07).translate(0, .15, 0).rotateZ(i * -.36).translate(0, .03, 0), i % 2 ? '#ffb7a3' : '#ffe1d2']), [orb(.07, 0, .05, 0, 8), '#ff9d86']]),
-    starfish: build([...[0, 1, 2, 3, 4].map(i => [new THREE.ConeGeometry(.075, .26, 7).scale(1, 1, .6).translate(0, .14, 0).rotateZ(i * 1.2566), i % 2 ? '#ff9a4d' : '#ff8438']), [orb(.095, 0, 0, 0, 9).scale(1, 1, .7), '#ffb066'], ...[0, 1, 2, 3, 4].map(i => [orb(.018, Math.sin(i * -1.2566) * .13, Math.cos(i * 1.2566) * .13, .045, 5), '#fff0d8'])].map(([g, c]) => [g.translate(0, .24, 0), c])),
-    crystal: build([[new THREE.OctahedronGeometry(.17).scale(.75, 1.5, .75).translate(0, .26, 0), '#8fe3ff'], [new THREE.OctahedronGeometry(.1).scale(.8, 1.4, .8).rotateZ(-.4).translate(.16, .13, .03), '#c6a8ff'], [new THREE.OctahedronGeometry(.09).scale(.8, 1.3, .8).rotateZ(.5).translate(-.15, .11, .05), '#a8f0ff']]),
-  };
-  const shiny = toon({ vertexColors: true, rim: .6 });
-  // Finds lie all over the land, so they stay out of the group that is hidden away from the farm.
-  const finds = findSpots.map(spot => {
-    const mesh = new THREE.Mesh(treasure[spot.kind], shiny);
-    mesh.position.set(toX(spot.x), 0, toZ(spot.y)); mesh.castShadow = true;
-    scene.add(mesh);
-    return mesh;
-  });
   scene.add(group);
   let last = 0;
   /** Beds the camera can see, with some room for the way walked until the next look. */
@@ -212,16 +194,6 @@ export function createFarmland(library, scene) {
           face.material = textPlate(text, { width: 320, height: 80, font: 'bold 38px system-ui' });
         }
       }
-      finds.forEach((mesh, index) => {
-        const { x, z } = mesh.position;
-        if (Math.abs(x - eye.x) > 17 || Math.abs(z - eye.z) > 20) { mesh.visible = false; return; }
-        const { cycle, kind } = findAt(index, time);
-        mesh.visible = farm.taken[index] !== cycle;
-        mesh.geometry = treasure[kind];
-        mesh.position.y = .06 + Math.abs(Math.sin(now / 420 + index)) * .09;
-        mesh.rotation.y = now / 1300 + index;
-        mesh.scale.setScalar(kind === 'crystal' ? 1.5 : 1.35);
-      });
     },
   };
 }

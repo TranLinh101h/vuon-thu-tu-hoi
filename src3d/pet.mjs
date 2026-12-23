@@ -445,6 +445,16 @@ const acts = {
     target.legL[0] = Math.sin(stroke * 2) * .5; target.legR[0] = -Math.sin(stroke * 2) * .5;
     target.hips[0] = act.quick ? .5 : .08; target.head[0] = act.quick ? -.5 : -.06; out.lift = Math.sin(time / 480) * .05; out.rate = 14;
   },
+  /** Under water: flat on the way, upright while looking around. */
+  dive(out, time, pet, act) {
+    const { target } = out, fast = act.quick ? 1 : 0, kick = Math.sin(time / (fast ? 105 : 380)), stroke = time / (fast ? 330 : 900);
+    target.hips[0] = fast * 1.02 + .06; target.head[0] = fast * -.86; target.hips[2] = Math.sin(time / 760) * .06;
+    target.legL[0] = kick * (fast ? .55 : .25) + fast * .2; target.legR[0] = -kick * (fast ? .55 : .25) + fast * .2;
+    target.armL = [-.5 - fast * .7 + Math.sin(stroke) * .5, 0, -.75 - Math.cos(stroke) * .5]; target.armR = [-.5 - fast * .7 + Math.sin(stroke) * .5, 0, .75 + Math.cos(stroke) * .5];
+    if (act.reach) { target.armL = [-1.7, 0, .15]; target.armR = [-1.7, 0, -.15]; target.hips[0] = .7; }
+    if (act.stung) { target.hips[2] = Math.sin(time / 40) * .16; out.mood = 'dizzy'; }
+    out.lift = fast * .12; out.rate = 9;
+  },
   fish(out, time) {
     const { target } = out;
     const cast = Math.min(1, time / 520);

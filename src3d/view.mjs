@@ -17,6 +17,9 @@ import { grips, itemKit } from './items.mjs';
 import { createLabels } from './labels.mjs';
 import { createBike, saddles } from './bikes.mjs';
 import { afloat, boatSeats, createBeachScene, createBoat } from './beach.mjs';
+import { above, chest, isDeep } from '../public/deep.mjs';
+import { createDeep } from './deep.mjs';
+import { createFinds } from './finds.mjs';
 import { createHunting } from './hunt.mjs';
 import { createPark } from './park.mjs';
 import { createPacer } from './pacer.mjs';
@@ -39,10 +42,11 @@ export function supported() {
   try { return Boolean(document.createElement('canvas').getContext('webgl2')); } catch { return false; }
 }
 
+const daylight = { sky: '#fffaf4', ground: '#bcd99a', glow: 1.55, sun: '#fff3df', light: 1.9 };
 function lights(scene) {
-  scene.add(new THREE.HemisphereLight('#fffaf4', '#bcd99a', 1.55));
-  const sun = new THREE.DirectionalLight('#fff3df', 1.9);
-  scene.add(sun, sun.target);
+  const sky = new THREE.HemisphereLight(daylight.sky, daylight.ground, daylight.glow), sun = new THREE.DirectionalLight(daylight.sun, daylight.light);
+  scene.add(sky, sun, sun.target);
+  sun.userData.sky = sky;
   return sun;
 }
 
@@ -67,20 +71,27 @@ export async function createView({ canvas, overlay, stage, still }) {
   Object.assign(sun.shadow.camera, { left: -11, right: 11, top: 9, bottom: -9, near: 2, far: 34 });
   sun.shadow.bias = -.0006; sun.shadow.normalBias = .03; sun.shadow.radius = 5; sun.shadow.intensity = .55;
   const camera = new THREE.PerspectiveCamera(30, 1.6, .5, 120);
+  // Everything on dry land hangs in one group, so that a diver does not pay for it.
+  const land = new THREE.Group();
+  scene.add(land);
   const scenery = createScenery(library, { detail: modest ? .6 : 1 });
-  scene.add(scenery.group);
+  land.add(scenery.group);
   const effects = createEffects(library, scene);
-  const wilds = createWilds(library, scene, effects, { detail: modest ? .6 : 1 });
-  const farmland = createFarmland(library, scene);
-  const creatures = createCreatures(library, scene);
-  const park = createPark(library, scene, effects);
-  const hunting = createHunting(library, scene, items, effects);
-  const beach = createBeachScene(scene, effects);
+  const wilds = createWilds(library, land, effects, { detail: modest ? .6 : 1 });
+  const farmland = createFarmland(library, land);
+  const creatures = createCreatures(library, land);
+  const park = createPark(library, land, effects);
+  const hunting = createHunting(library, land, items, effects);
+  const beach = createBeachScene(land, effects);
+  const finds = createFinds(library, scene, () => 0);
   const labels = createLabels(overlay);
+  /** Built on the first visit, or before that in a quiet moment. */
+  let deep, zone = 'land';
+  const deepWorld = () => deep ??= createDeep(scene, { detail: modest ? .6 : 1 });
   const vendor = new Pet(library, 'panda', { seed: 3, lite: true });
   vendor.root.scale.setScalar(petScale); vendor.root.position.set(toX(market.x), .4, toZ(market.y) - .72);
   vendor.dress({ hat: 'cone' });
-  scene.add(vendor.root);
+  land.add(vendor.root);
 
   const contact = contactShadows(scene, 72);
   const table = createTable({ library, items, contactShadows, lights });
@@ -151,7 +162,7 @@ export async function createView({ canvas, overlay, stage, still }) {
 
   const gaze = new THREE.Vector3(), tilt = new THREE.Vector3(0, 1, 0), level3 = new THREE.Vector3(0, 1, 0);
   function follow(delta, focusOn, close) {
-    if (eye.filming) { Object.assign(scene.fog, { near: 24, far: 46 }); Object.assign(eye, { filming: false, ready: false, reach: undefined, tilt: 0 }); camera.fov = 30; camera.updateProjectionMatrix(); }
+    if (eye.filming) { Object.assign(eye, { filming: false, ready: false, reach: undefined, tilt: 0 }); camera.fov = 30; camera.updateProjectionMatrix(); }
     const roomy = view.height > 520;
     const base = focusOn ? (roomy ? 15 : 11.2) : 20;
     const distance = close ? base * .7 : base;
@@ -199,6 +210,7 @@ export async function createView({ canvas, overlay, stage, still }) {
     const { now } = frame;
     const gesture = player.gesture;
     if (gesture) return gesture;
+    if (isDeep(player) && frame.works.has(player.id) && now - frame.works.get(player.id).started < 500) return { kind: 'dive', time: now, reach: true };
     const squat = now - frame.poops.get(player.id);
     if (squat < poopDuration) return { kind: 'squat', time: squat };
     const impact = frame.impacts.get(player.id);
@@ -218,6 +230,7 @@ export async function createView({ canvas, overlay, stage, still }) {
     if (player.ride && !inSea(player)) return { kind: 'ride', time: now, turn: (rides.get(player.id)?.spin ?? 0) * .45, quick: player.speed > .6 };
     const mine = player.id === frame.identity && frame.hunt.aim;
     if (player.bow && (mine || !player.speed)) return { kind: 'aim', time: now, pull: mine ? 1 : .1, still: true, heading: mine ? Math.atan2(mine.x, mine.y) : undefined };
+    if (isDeep(player)) return { kind: 'dive', time: now, quick: player.speed > .1, stung: player.stung > frame.time };
     if (inSea(player)) return { kind: 'swim', time: now, quick: player.speed > .1 };
     const said = frame.reactions.get(player.id);
     if (said?.expires > now && !player.speed) {
@@ -324,15 +337,50 @@ export async function createView({ canvas, overlay, stage, still }) {
     Object.assign(entry, { x: pet.root.position.x, z: pet.root.position.z, height: saddles.passenger.up });
   }
 
+  /** Shows the part of the world the player is in and nothing else. */
+  function enter(own) {
+    const next = own && isDeep(own) ? 'deep' : 'land';
+    if (next !== zone) {
+      zone = next;
+      land.visible = zone === 'land';
+      deep?.leave();
+      if (zone === 'deep') deepWorld();
+      if (deep) deep.group.visible = zone === 'deep';
+      Object.assign(eye, { ready: false, x: toX(own.x), z: toZ(own.y) - .3 });
+      labels.clear();
+      contact.tint(zone === 'deep' ? '#22384a' : '#ffffff');
+    }
+    const { sky } = sun.userData, light = zone === 'deep' ? deep.mood : daylight;
+    sky.color.set(light.sky); sky.groundColor.set(light.ground); sky.intensity = light.glow;
+    sun.color.set(light.sun); sun.intensity = light.light;
+    if (zone === 'deep') { scene.fog.color.copy(light.air); scene.background.copy(light.air); Object.assign(scene.fog, { near: light.near, far: light.far }); }
+    else if (!eye.filming) Object.assign(scene.fog, { near: 24, far: 46 });
+  }
+  /** How high a diver swims above the sand. */
+  const hover = .85;
+  /** Air bubbles below and, for friends in a boat, on the water right above. */
+  function bubbles(player, pet, x, z, height, near, now) {
+    if ((pet.breathAt ?? 0) > now || still.matches) return;
+    if (near && zone === 'deep') { pet.breathAt = now + (player.speed > .1 ? 420 : 900) + Math.random() * 300; deep.breathe(x + Math.sin(pet.turn ?? 0) * .4, height + .95, z + Math.cos(pet.turn ?? 0) * .4, 2); return; }
+    const spot = above(player), sx = toX(spot.x), sz = toZ(spot.y);
+    if (zone !== 'land' || Math.abs(sx - eye.x) > sight.wide || Math.abs(sz - eye.z) > sight.deep) return;
+    pet.breathAt = now + 380;
+    effects.burst(sx + (Math.random() - .5) * .5, .04, sz + (Math.random() - .5) * .4, ['#ffffff', '#d8f6ff'], 3);
+  }
+
   function garden(frame) {
     const { now, delta, players, identity } = frame;
     const span = eye.reach ?? 0, close = (x, z, room = 0) => Math.abs(x - eye.x) < Math.max(span, sight.wide) + room && z > eye.z - Math.max(span, sight.deep) - room && z < eye.z + Math.max(span, sight.near) + room;
     sight = reachOf(eye);
     // Seen with the camera of the last frame, so the box is a little larger than the village.
     lens.setFromProjectionMatrix(looking.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    enter(players.find(player => player.id === identity));
+    const dry = zone === 'land';
     scenery.group.visible = !eye.ready || lens.intersectsBox(village);
-    if (scenery.group.visible) scenery.update(now, frame.garden);
-    park.update(now, eye, frame.fun, frame.time);
+    if (dry) {
+      if (scenery.group.visible) scenery.update(now, frame.garden);
+      park.update(now, eye, frame.fun, frame.time);
+    }
     contact.begin();
     const alive = new Set(), fishing = new Set(), rolling = new Set();
     drawn = [];
@@ -345,8 +393,8 @@ export async function createView({ canvas, overlay, stage, still }) {
       pet.simplify(quality[level].simple > (player.id === identity ? 1 : 0) || modest && player.id !== identity || !fine.has(player));
       const seat = player.seat && stool(tables[player.seat.kind], player.seat.index, tables[player.seat.kind].capacity);
       const x = toX(seat ? seat.x : player.x), z = toZ(seat ? seat.y : player.y);
-      const act = actFor(player, frame), swims = act.kind === 'swim';
-      const height = seat ? .24 : swims ? -.5 : 0;
+      const act = actFor(player, frame), swims = act.kind === 'swim', dives = isDeep(player);
+      const height = seat ? .24 : swims ? -.5 : dives ? hover + Math.sin(now / 620 + x) * .07 : 0;
       if (player.fishing) { const spot = castSpot(player); pet.heading = Math.atan2(spot.x - player.x, spot.y - player.y); }
       else if (seat) pet.heading = seat.heading;
       else if (act.heading !== undefined) pet.heading = act.heading;
@@ -354,6 +402,7 @@ export async function createView({ canvas, overlay, stage, still }) {
       else if (player.speed > .02) pet.heading = Math.atan2(player.vx, player.vy);
       else if (act.kind === 'wave' || act.mood) pet.heading *= .9;
       const near = player.id === identity || close(x, z, 2);
+      if (dives) bubbles(player, pet, x, z, height, near, now);
       equip(pet, act, player);
       pet.dress(player.outfit);
       pet.fade(player.online);
@@ -362,18 +411,18 @@ export async function createView({ canvas, overlay, stage, still }) {
       if (ride) { pet.root.position.copy(ride.position); park.orient(pet.root, ride.rails); pet.heading = pet.turn = 0; } else pet.root.quaternion.identity();
       pet.root.visible = near && !(ride && player.id === identity && frame.fun?.seatView);
       if (!near) pet.turn = pet.heading;
-      else pet.update(delta, now, { ...act, speed: seat || ['fish', 'row', 'ride', 'perch', 'swim', 'whee', 'aim'].includes(act.kind) ? 0 : player.speed });
+      else pet.update(delta, now, { ...act, speed: seat || ['fish', 'row', 'ride', 'perch', 'swim', 'dive', 'whee', 'aim'].includes(act.kind) ? 0 : player.speed });
       if (act.kind === 'ride') { rolling.add(player.id); pedal(pet, player, x, z); }
       if (player.ride === 'boat') { rolling.add(player.id); sail(pet, player, x, z, now); }
       if (rolling.has(player.id)) rides.get(player.id).root.visible = near;
       if (!near || ride) { const pal = pals.get(player.id); if (pal) pal.root.visible = false; }
       if (!near) { drawn.push({ player, x, z, height }); continue; }
       if (ride) { drawn.push({ player, x: ride.position.x, z: ride.position.z, height: ride.position.y, hits: ride.hits }); continue; }
-      if (!swims && !inSea(player)) contact.add(x, z, act.kind === 'ride' ? .7 : .46 - pet.lift * .2);
+      if (!swims && !inSea(player)) contact.add(x, z, act.kind === 'ride' ? .7 : dives ? .4 : .46 - pet.lift * .2, dives ? .05 : .02);
       else if (swims && player.speed > .1 && (pet.dustAt ?? 0) < now) { pet.dustAt = now + 170; effects.burst(x, .1, z, ['#ffffff', '#c8f0ff'], 3); }
       if (player.fishing) { fishing.add(player.id); fishingLine(pet, player, now); }
-      if (!swims && !player.behind && player.ride !== 'boat' && player.speed > .5 && (pet.dustAt ?? 0) < now) { pet.dustAt = now + 190; effects.dust(x, z); }
-      accompany(player, pet, delta, now, x, z, swims ? -.3 : 0);
+      if (!swims && !dives && !player.behind && player.ride !== 'boat' && player.speed > .5 && (pet.dustAt ?? 0) < now) { pet.dustAt = now + 190; effects.dust(x, z); }
+      accompany(player, pet, delta, now, x, z, swims ? -.3 : dives ? hover * .75 : 0);
       drawn.push({ player, x, z, height: act.kind === 'ride' ? saddles.driver.up : height });
     }
     for (const { player } of drawn) if (player.behind) perch(player);
@@ -390,7 +439,7 @@ export async function createView({ canvas, overlay, stage, still }) {
       contact.add(toX(spot.x), toZ(spot.y), .4);
     }
     // Machines at the wheel of bumper cars.
-    for (const car of park.cars) if (car.bot && close(toX(car.x), toZ(car.y), 3)) {
+    if (dry) for (const car of park.cars) if (car.bot && close(toX(car.x), toZ(car.y), 3)) {
       alive.add(car.id);
       const pet = actor(actors, car.id, car.animal, { lite: true }, petScale), ride = park.seat({ id: car.id, fun: { kind: 'karts' } });
       pet.root.position.copy(ride.position); park.orient(pet.root, ride.rails); pet.heading = pet.turn = 0;
@@ -409,7 +458,7 @@ export async function createView({ canvas, overlay, stage, still }) {
       contact.add(toX(child.x), toZ(child.y), .28);
     }
     sweep(kids, small);
-    vendor.root.visible = close(vendor.root.position.x, vendor.root.position.z, 2);
+    vendor.root.visible = dry && close(vendor.root.position.x, vendor.root.position.z, 2);
     if (vendor.root.visible) vendor.update(delta, now, frame.marketThrowing ? { kind: 'toss', time: now % 520, mood: 'dizzy' } : {});
 
     for (const pile of frame.garden.piles) if (!piles.has(pile.id)) {
@@ -430,6 +479,9 @@ export async function createView({ canvas, overlay, stage, still }) {
     }
     if (!still.matches && Math.abs(eye.x) < 13 && Math.abs(eye.z) < 9 && Math.random() < delta * 5) effects.petal(eye.x + (Math.random() - .3) * 14, 5, eye.z + (Math.random() - .6) * 9);
     const self = players.find(player => player.id === identity);
+    finds.update(now, frame.time, eye, frame.farm.taken);
+    if (zone === 'deep') deep.update(delta, now, frame.time, eye, camera, sight, still.matches);
+    if (!dry) { contact.end(); return; }
     hunting.update(delta, now, frame.time, eye, frame.hunt, self);
     creatures.update(delta, now, frame.time, eye, self, contact, frame.hunt, (id, time) => {
       if (!hunting.returned(id, time)) return false;
@@ -440,6 +492,7 @@ export async function createView({ canvas, overlay, stage, still }) {
     farmland.update(now, frame.time, eye, frame.farm, new Map(players.map(player => [player.id, player.name])), identity);
     beach.update(now, eye, frame.beach, contact);
     wilds.update(delta, now, eye, still.matches, camera, sight);
+    scene.fog.color.copy(wilds.air); scene.background.copy(wilds.air);
     contact.end();
   }
 
@@ -490,8 +543,12 @@ export async function createView({ canvas, overlay, stage, still }) {
     if (identity) {
       for (const [kind, entry] of Object.entries(tables)) mark3d(kind, project(toX(entry.x), 1.62, toZ(entry.y)), entry.label);
       const own = drawn.find(({ player }) => player.id === identity)?.player;
-      if (own) for (const beast of creatures.list) if (beast.root.visible && Math.hypot(beast.x - own.x, beast.y - own.y) < (own.bow ? 420 : 190)) mark3d(beast.id, project(toX(beast.x), beasts[beast.kind].tall + .3, toZ(beast.y)), beasts[beast.kind].label + (frame.hunt.left(beast) && ' ' + frame.hunt.left(beast)));
-      if (beach.rally) mark3d('ball', project(beach.rally.x, beach.rally.y, beach.rally.z), beach.rally.text);
+      if (own && zone === 'land') for (const beast of creatures.list) if (beast.root.visible && Math.hypot(beast.x - own.x, beast.y - own.y) < (own.bow ? 420 : 190)) mark3d(beast.id, project(toX(beast.x), beasts[beast.kind].tall + .3, toZ(beast.y)), beasts[beast.kind].label + (frame.hunt.left(beast) && ' ' + frame.hunt.left(beast)));
+      if (zone === 'deep' && own) {
+        for (const beast of deep.beasts) if (Math.hypot(beast.x - own.x, beast.y - own.y) < beast.reach + 60) mark3d(beast.id, project(toX(beast.x), beast.high + (beast.id === 'whale' ? 2.4 : 1), toZ(beast.y)), beast.label);
+        if (Math.hypot(chest.x - own.x, chest.y - own.y) < 420) mark3d('chest', project(toX(chest.x), 1.35, toZ(chest.y)), '🎁 Rương kho báu');
+      }
+      if (zone === 'land' && beach.rally) mark3d('ball', project(beach.rally.x, beach.rally.y, beach.rally.z), beach.rally.text);
       mark3d('house', project(toX(loveHouse.x), 3.35, toZ(loveHouse.y)), 'Nhà tình yêu');
     }
     labels.end();
@@ -563,6 +620,13 @@ export async function createView({ canvas, overlay, stage, still }) {
       else if (kind === 'sand') effects.burst(px, .3, pz, ['#f3dfae', '#e6c98c', '#fff3d0'], 9);
       else effects.burst(px, .25, pz, ['#a97650', '#8a5a3a', '#c79a6c'], 8);
     },
+    /** Something happened under water. */
+    sea({ act, animal }, now) {
+      if (!deep || zone !== 'deep') return;
+      if (act === 'chest') { deep.open(now); effects.confetti(toX(chest.x), 1.2, toZ(chest.y), 24); }
+      const at = act === 'pet' && deep.cheer(animal);
+      if (at) effects.hearts(at.x, at.y + .8, at.z, 7);
+    },
     cheerBeast(id, now) {
       const beast = creatures.cheer(id, now);
       if (beast) effects.hearts(toX(beast.x), beasts[beast.kind].tall * .85, toZ(beast.y), 7);
@@ -621,6 +685,8 @@ export async function createView({ canvas, overlay, stage, still }) {
   resize();
   await warmUp();
   prepareClothes();
+  // The sea floor is made ready while the player still looks around on land.
+  setTimeout(() => { if (lost) return; const { group } = deepWorld(), shown = group.visible; group.visible = true; renderer.compileAsync(group, camera, scene); group.visible = shown; }, modest ? 14000 : 9000);
   return api;
 }
 
@@ -642,6 +708,8 @@ function contactShadows(scene, count) {
   let used = 0;
   return {
     begin() { used = 0; },
+    /** Shadows are green on grass and blue under water. */
+    tint(color) { mesh.material.color.set(color); },
     add(x, z, r, y = .02) { if (used < count) mesh.setMatrixAt(used++, m.makeScale(r, 1, r * .85).setPosition(x, y, z)); },
     end() { mesh.count = used; mesh.instanceMatrix.needsUpdate = true; },
   };

@@ -122,7 +122,7 @@ const closeUp = 8.5;
  * Draws only what the camera can see out of long lists of spots, with a fixed number of draw calls.
  * parts: [geometry, material, shadow, simple geometry]. The spots of one layer share all of its parts.
  */
-function streamed(parts, spots, limit, { tall = 2.6, wide = 1.4, far = false } = {}) {
+export function streamed(parts, spots, limit, { tall = 2.6, wide = 1.4, far = false } = {}) {
   const make = (geometry, material, shadow, count) => {
     const mesh = new THREE.InstancedMesh(geometry, repeated(material), count);
     mesh.customDepthMaterial = shadows.repeated;
@@ -144,7 +144,7 @@ function streamed(parts, spots, limit, { tall = 2.6, wide = 1.4, far = false } =
         // A tree just outside the picture can still throw its shadow into it.
         if (!seen && !(far && here && close[0].castShadow)) continue;
         if (here ? near >= limit : back >= limit * 3) continue;
-        m.compose(p.set(x, 0, z), q.setFromAxisAngle(up, spot.turn ?? 0), s.setScalar(size));
+        m.compose(p.set(x, spot.h ?? 0, z), q.setFromAxisAngle(up, spot.turn ?? 0), s.setScalar(size));
         for (const mesh of here ? close : plain) { mesh.setMatrixAt(here ? near : back, m); if (spot.color) mesh.setColorAt(near, c.set(spot.color)); }
         if (here) near++; else back++;
       }
@@ -327,6 +327,8 @@ export function createWilds(library, scene, effects, { detail = 1 } = {}) {
   const air = new THREE.Color(sky.village), goal = new THREE.Color();
   return {
     group,
+    /** The colour of the sky here. */
+    air,
     update(delta, now, eye, still, camera, sight) {
       const view = { x: eye.x, z: eye.z, ...sight, tilt: eye.tilt ?? 0, slack };
       if (eye.reach) Object.assign(view, { wide: eye.reach, deep: eye.reach, near: eye.reach });
@@ -341,7 +343,7 @@ export function createWilds(library, scene, effects, { detail = 1 } = {}) {
       for (const refill of waiting.splice(0, 3)) refill();
       const region = regionAt({ x: fromX(eye.x), y: fromZ(eye.z) });
       air.lerp(goal.set(sky[region]), 1 - Math.exp(-delta * 1.4));
-      scene.fog.color.copy(air); scene.background.copy(air); ocean.material.uniforms.uAir.value.copy(air);
+      ocean.material.uniforms.uAir.value.copy(air);
       ocean.visible = eye.z > 20 || eye.reach > 40;
       if (!still && drift[region] && Math.random() < delta * (region === 'maple' ? 9 : 5)) {
         const colors = drift[region], color = colors[Math.floor(Math.random() * colors.length)], x = eye.x + (Math.random() - .4) * 16, z = eye.z + (Math.random() - .6) * 10;

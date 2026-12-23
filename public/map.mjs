@@ -1,18 +1,25 @@
-import { attractions, hut, barn, bounds, fields, gates, height, inSea, island, lake, loveHouse, pier, pond, regionAt, regions, tables, track, trackPoint, trails, trees, width, woods } from './world.mjs';
+import { boulders, chest, depth, jellies, ship, vents } from './deep.mjs';
+import { shoreline } from './ground.mjs';
+import { attractions, hut, barn, bounds, fields, gates, height, inSea, island, lake, loveHouse, pier, pond, regionAt, regions, tables, track, trackPoint, trails, trees, width, woods, zoneOf } from './world.mjs';
 import { market } from './market.mjs';
 
 const treeColors = { pine: '#3f8a58', bamboo: '#7ab84e', maple: '#e4703a', shroom: '#e4574d', acacia: '#9ab14e', leafy: '#6fae4b', palm: '#58b26a' };
-const span = { width: bounds.right - bounds.left, height: bounds.bottom - bounds.top };
-let land;
+let land, sea;
+
+/** An empty picture of a part of the world, ready to be painted in its coordinates. */
+function blank({ left, top, right, bottom }) {
+  const scale = .42, picture = document.createElement('canvas');
+  picture.width = Math.round((right - left) * scale); picture.height = Math.round((bottom - top) * scale);
+  const ctx = picture.getContext('2d');
+  ctx.scale(scale, scale); ctx.translate(-left, -top);
+  return ctx;
+}
 
 /** The painted map of the whole land, one picture for the small map, the large map and the 2D view. */
 export function landPicture() {
   if (land) return land;
-  const scale = .42;
-  land = document.createElement('canvas');
-  land.width = Math.round(span.width * scale); land.height = Math.round(span.height * scale);
-  const ctx = land.getContext('2d');
-  ctx.scale(scale, scale); ctx.translate(-bounds.left, -bounds.top);
+  const ctx = blank(areas.land.box);
+  land = ctx.canvas;
   const tile = 14;
   for (let y = bounds.top; y < bounds.bottom; y += tile) for (let x = bounds.left; x < bounds.right; x += tile) {
     ctx.fillStyle = regions[regionAt({ x: x + Math.sin(y / 130) * 46, y: y + Math.sin(x / 150) * 46 })].color;
@@ -50,16 +57,44 @@ export function landPicture() {
   return land;
 }
 
+/** The sea floor from above. */
+function seaPicture() {
+  if (sea) return sea;
+  const { box } = areas.deep, ctx = blank(box), tile = 14;
+  sea = ctx.canvas;
+  for (let y = box.top; y < box.bottom; y += tile) for (let x = box.left; x < box.right; x += tile) {
+    const dry = y - depth < shoreline(x) + 40;
+    ctx.fillStyle = dry ? '#e8d39c' : regions[regionAt({ x: x + Math.sin(y / 90) * 60, y })].color;
+    ctx.fillRect(x - 1, y - 1, tile + 2, tile + 2);
+  }
+  const dot = (x, y, r, color) => { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); };
+  for (const { x, y, r } of boulders) { dot(x, y, r * 1.1, '#d8c7a8'); dot(x - 8, y - 8, r * .5, x < 960 ? '#ff8f8a' : '#8fc46a'); }
+  for (const { x, y } of vents) { dot(x, y, 34, '#ffffff60'); for (const [dx, dy] of [[0, 0], [13, -14], [-12, -9]]) dot(x + dx, y + dy, 9, '#ffffff'); }
+  for (const { x, y } of jellies) dot(x, y, 15, '#f6a8d8');
+  ctx.save(); ctx.translate(ship.x, ship.y); ctx.rotate(-ship.turn); ctx.fillStyle = '#6b4a35'; ctx.beginPath(); ctx.ellipse(0, 0, ship.long / 2, ship.wide / 2, 0, 0, 7); ctx.fill(); ctx.fillStyle = '#8d6547'; ctx.fillRect(-ship.long * .3, -ship.wide * .3, ship.long * .6, ship.wide * .6); ctx.restore();
+  return sea;
+}
+
 export const landmarks = [
-  ...Object.entries(regions).filter(([id]) => id !== 'village').map(([id, { label, icon, x, y }]) => ({ id, label, icon, x, y, reach: 70 })),
+  ...Object.entries(regions).filter(([id, { zone }]) => id !== 'village' && !zone).map(([id, { label, icon, x, y }]) => ({ id, label, icon, x, y, reach: 70 })),
   { id: 'market', label: 'Quầy hàng', icon: '🏪', x: market.x, y: market.y, reach: 70 },
   { id: 'house', label: 'Nhà tình yêu', icon: '💕', x: loveHouse.x, y: loveHouse.doorY, reach: 50 },
   { id: 'hut', label: hut.label, icon: hut.icon, x: hut.x, y: hut.y, reach: 60 },
+  { id: 'dive', label: 'Điểm lặn', icon: '🤿', x: pier.x + 170, y: pier.bottom + 90, reach: 60 },
   { id: 'lake', label: 'Hồ lớn', icon: '🎣', x: lake.x + lake.rx + 40, y: lake.y, reach: 50 },
 ];
 
 /** Attractions show as a round picture only, there are too many of them for names. */
 const spots = Object.values(attractions).map(({ icon, x, y }) => ({ icon, x, y, near: true }));
+
+/** Every part of the world has its own map. */
+const areas = {
+  land: { box: bounds, back: '#7fae6c', picture: landPicture, marks: landmarks, spots },
+  deep: { box: { left: bounds.left, right: bounds.right, top: depth + 1640, bottom: depth + 2760 }, back: '#3f8fb0', picture: seaPicture, spots: [],
+    marks: [...Object.entries(regions).filter(([, { zone }]) => zone === 'deep').map(([id, { label, icon, x, y }]) => ({ id, label, icon, x, y, reach: 90 })), { id: 'chest', label: 'Rương kho báu', icon: '🎁', x: chest.x, y: chest.y, reach: 80 }] },
+};
+/** The places on the map of the zone around this point. */
+export const placesAt = point => areas[zoneOf(point)].marks;
 
 function person(ctx, x, y, size, own, heading) {
   ctx.save(); ctx.translate(x, y);
@@ -91,23 +126,23 @@ function sticker(icon, size, line) {
  * state: { x, y, heading, others, field, path }
  */
 export function drawMini(canvas, state) {
-  const ctx = canvas.getContext('2d'), { width: w, height: h } = canvas, k = w / 1250, picture = landPicture(), scale = picture.width / span.width;
+  const ctx = canvas.getContext('2d'), { width: w, height: h } = canvas, k = w / 1250, zone = zoneOf(state), { box, back, marks: places, spots } = areas[zone], picture = areas[zone].picture();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.fillStyle = '#7fae6c'; ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = back; ctx.fillRect(0, 0, w, h);
   const px = x => w / 2 + (x - state.x) * k, py = y => h / 2 + (y - state.y) * k;
   ctx.imageSmoothingEnabled = true;
-  ctx.drawImage(picture, px(bounds.left), py(bounds.top), picture.width / scale * k, picture.height / scale * k);
+  ctx.drawImage(picture, px(box.left), py(box.top), (box.right - box.left) * k, (box.bottom - box.top) * k);
   if (state.path?.length) {
     ctx.strokeStyle = '#ff5d4d'; ctx.lineWidth = w / 60; ctx.setLineDash([w / 34, w / 34]); ctx.beginPath(); ctx.moveTo(w / 2, h / 2);
     for (const point of state.path) ctx.lineTo(px(point.x), py(point.y));
     ctx.stroke(); ctx.setLineDash([]);
   }
   const size = w / 11, edge = size * .72;
-  const marks = [...landmarks.filter(({ id }) => id !== 'farm'), ...spots, ...(state.field ? [{ icon: '🌾', ...state.field }] : [])];
-  if (Math.abs(state.x - regions.village.x) > 560 || Math.abs(state.y - regions.village.y) > 400) marks.push({ icon: '🏡', ...regions.village });
+  const marks = [...places.filter(({ id }) => id !== 'farm'), ...spots, ...(state.field ? [{ icon: '🌾', ...state.field }] : [])];
+  if (zone === 'land' && (Math.abs(state.x - regions.village.x) > 560 || Math.abs(state.y - regions.village.y) > 400)) marks.push({ icon: '🏡', ...regions.village });
   for (const mark of marks) {
     const x = px(mark.x), y = py(mark.y), cx = Math.max(edge, Math.min(w - edge, x)), cy = Math.max(edge, Math.min(h - edge, y)), out = Math.hypot(cx - x, cy - y) > 1;
-    if (out && (mark.near || ['market', 'house', 'hut'].includes(mark.id))) continue;
+    if (out && (mark.near || ['market', 'house', 'hut', 'dive'].includes(mark.id))) continue;
     ctx.globalAlpha = out ? .88 : 1;
     const picture = sticker(mark.icon, size, w / 160);
     ctx.drawImage(picture, cx - picture.width / 2, cy - picture.height / 2);
@@ -119,10 +154,12 @@ export function drawMini(canvas, state) {
 
 /** Large map of everything. Returns a function that turns a point of the canvas into a place on the land. */
 export function drawWhole(canvas, state) {
-  const ctx = canvas.getContext('2d'), { width: w, height: h } = canvas, k = w / span.width;
+  const zone = zoneOf(state), { box, marks, spots, picture } = areas[zone], wide = box.right - box.left, tall = Math.round(canvas.width * (box.bottom - box.top) / wide);
+  if (canvas.height !== tall) canvas.height = tall;
+  const ctx = canvas.getContext('2d'), { width: w, height: h } = canvas, k = w / wide;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.drawImage(landPicture(), 0, 0, w, h);
-  const px = x => (x - bounds.left) * k, py = y => (y - bounds.top) * k;
+  ctx.drawImage(picture(), 0, 0, w, h);
+  const px = x => (x - box.left) * k, py = y => (y - box.top) * k;
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   if (state.path?.length) {
     ctx.strokeStyle = '#ff5d4d'; ctx.lineWidth = w / 170; ctx.setLineDash([w / 90, w / 90]); ctx.beginPath(); ctx.moveTo(px(state.x), py(state.y));
@@ -136,9 +173,9 @@ export function drawWhole(canvas, state) {
     ctx.fillStyle = ink; ctx.fillText(text, left + wide / 2, y + size * .06);
   };
   for (const { x, y, icon } of spots) plate(icon, px(x), py(y), w / 58, '#fffbe9ee', '#54412f');
-  for (const { x, y, icon, label } of [...landmarks, { ...regions.village, y: 60 }]) plate(icon + ' ' + label, px(x), py(y), w / 52, '#fffbe9ee', '#54412f');
+  for (const { x, y, icon, label } of zone === 'land' ? [...marks, { ...regions.village, y: 60 }] : marks) plate(icon + ' ' + label, px(x), py(y), w / 52, '#fffbe9ee', '#54412f');
   if (state.field) plate('⭐ Vườn của bạn', px(state.field.x), py(state.field.y), w / 62, '#ffd75eee', '#5b4317');
   for (const { x, y, name } of state.others) { person(ctx, px(x), py(y), w / 110); plate(name, px(x), py(y) - w / 42, w / 72, '#4a90e2ee', '#ffffff'); }
   person(ctx, px(state.x), py(state.y), w / 80, true, state.heading);
-  return (x, y) => ({ x: x / k + bounds.left, y: y / k + bounds.top });
+  return (x, y) => ({ x: x / k + box.left, y: y / k + box.top });
 }

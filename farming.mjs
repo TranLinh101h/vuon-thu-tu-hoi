@@ -1,7 +1,9 @@
 import { randomInt } from 'node:crypto';
 import { afterHarvest, bedPrices, bedState, crops, finds, fits, giantChance, goods, goodsCount, goodsValue, isTreeSpot, mostBeds, openBed, reach, removeWorm, sow, spotsPerField, tools, water, wormChance } from './public/farm.mjs';
 import { nearMarket, spendable } from './public/market.mjs';
+import { award } from './economy.mjs';
 import { befriend } from './hunting.mjs';
+import { discoveries } from './public/notebook.mjs';
 import { beastNow } from './public/hunt.mjs';
 import { beasts, findAt, findReach, findSpots, herd, petReach } from './public/wild.mjs';
 import { bedOf, regionAt, regions } from './public/world.mjs';
@@ -9,7 +11,7 @@ import { bedOf, regionAt, regions } from './public/world.mjs';
 const gap = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 export const manurePrice = 2;
 const regionGift = 3, beastGift = 4, giftWait = 45000;
-const put = (wallet, id, count) => { wallet.goods[id] = (wallet.goods[id] ?? 0) + count; };
+export const put = (wallet, id, count) => { wallet.goods[id] = (wallet.goods[id] ?? 0) + count; };
 
 export const farmView = room => ({
   fields: [...room.players.values()].map(({ id, spawn, wallet }) => ({ id, field: spawn, beds: wallet.farm, open: wallet.beds, sprinklers: wallet.sprinklers, scarecrow: wallet.scarecrow || undefined })),
@@ -124,11 +126,13 @@ export function pickUp(room, player, { spot, pile }, now) {
   return { notice: 'Nhặt được ' + goods[kind].icon + ' ' + goods[kind].label, work: { kind: 'pick', x: findSpots[spot].x, y: findSpots[spot].y } };
 }
 
-function discover(wallet, id, reward) {
-  if (wallet.found.includes(id)) return 0;
+/** Writes something new into the notebook. Returns what the player gets for it as words, or nothing when it was known. */
+export function discover(wallet, id, reward) {
+  if (wallet.found.includes(id)) return '';
   wallet.found.push(id);
   wallet.coins += reward;
-  return reward;
+  const whole = discoveries.every(entry => wallet.found.includes(entry)) && award(wallet, 'explorer');
+  return '+' + reward + ' xu' + (whole ? ' · 📖 Đủ Sổ khám phá! Nhận ' + whole.icon + ' ' + whole.label : '');
 }
 
 export function meetBeast(player, { beast, food }, now, hunt) {
@@ -137,7 +141,7 @@ export function meetBeast(player, { beast, food }, now, hunt) {
   if (!spot || spot.gone || gap(player, spot) > petReach + 45) return { problem: 'Lại gần bạn thú hơn nhé.' };
   const { kind } = herd[index], { label, icon, likes, region } = beasts[kind], { wallet } = player;
   const first = discover(wallet, kind, beastGift);
-  const greeting = first ? 'Bạn mới quen: ' + icon + ' ' + label + ' · +' + first + ' xu' : undefined;
+  const greeting = first ? 'Bạn mới quen: ' + icon + ' ' + label + ' · ' + first : undefined;
   if (!food) return { notice: greeting, act: 'pet', index };
   if (!wallet.goods[likes]) return { problem: label + ' thích ' + goods[likes].icon + ' ' + goods[likes].label + '. Bạn chưa có món này.' };
   player.gifts ??= {};
@@ -158,7 +162,7 @@ export function explore(player) {
   player.region = region;
   if (region === 'village') return;
   const reward = discover(player.wallet, region, regionGift);
-  if (reward) return 'Khám phá ' + regions[region].icon + ' ' + regions[region].label + ' · +' + reward + ' xu';
+  if (reward) return 'Khám phá ' + regions[region].icon + ' ' + regions[region].label + ' · ' + reward;
 }
 
 export function sellGoods(player) {

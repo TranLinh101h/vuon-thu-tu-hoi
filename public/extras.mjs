@@ -1,10 +1,11 @@
 import { bikes, inviteReach } from './bikes.mjs';
+import { createDiver } from './diver.mjs';
 import { createBeachgoer } from './beachgoer.mjs';
 import { createFair } from './fair.mjs';
 import { createHunter } from './hunter.mjs';
 import { market, nearMarket, spendable } from './market.mjs';
 import { arrowsPerRound, drift, laps, ringsPerGame, tickets } from './park.mjs';
-import { attractions, inSea, nearRide } from './world.mjs';
+import { attractions, inSea, nearRide, zoneOf } from './world.mjs';
 
 /**
  * Buttons, banners and panels for getting about and for the park, the hunt and the beach.
@@ -39,6 +40,22 @@ export function createExtras({ element, node, button, send, toast, sound, startT
     banner.replaceChildren(node('strong', text), ...choices.map(([label, run, primary]) => button(label, () => { banner.hidden = true; run(); }, 'button small' + (primary ? ' primary' : ''))));
     banner.hidden = false;
     bannerUntil = until;
+  }
+
+  // Going to another part of the world: a curtain hides the moment where the picture changes.
+  const curtain = node('div', '', 'curtain');
+  document.querySelector('.scene').append(curtain);
+  let zone;
+  function travelled(spot) {
+    const next = spot && zoneOf(spot);
+    if (!next || next === zone) return;
+    if (zone) {
+      curtain.className = 'curtain';
+      void curtain.offsetWidth;
+      curtain.classList.add('open', next === 'land' ? zone : next);
+      sound.play('splash');
+    }
+    zone = next;
   }
 
   const me = () => state.roster.find(player => player.id === state.identity);
@@ -130,6 +147,7 @@ export function createExtras({ element, node, button, send, toast, sound, startT
   }
   let beeped = 0;
   const beach = createBeachgoer({ send, toast, sound, show, stopMovement, state });
+  const diver = createDiver({ node, send, toast, sound, show, stopMovement, state });
   const fair = createFair({ send, toast, sound, tell, play, state });
   let drawnAt = 0;
   const hunter = createHunter({ button, send, toast, sound, show, tell, stopMovement, state });
@@ -195,7 +213,7 @@ export function createExtras({ element, node, button, send, toast, sound, startT
         return true;
       }
       if (event.type === 'bolt') { sound.play('zoom'); return true; }
-      return fair.receive(event) || hunter.receive(event) || beach.receive(event);
+      return fair.receive(event) || hunter.receive(event) || beach.receive(event) || diver.receive(event);
     },
     /** Rows of the bicycle tab in the shop. */
     bikeRows() {
@@ -216,7 +234,7 @@ export function createExtras({ element, node, button, send, toast, sound, startT
       if (!banner.hidden && time > bannerUntil) banner.hidden = true;
       const own = me(), spot = state.self?.confirmed;
       const riding = own?.ride && own.ride !== 'boat';
-      show('ride-action', active && (own?.ride === 'boat' || own?.behind && state.roster.find(({ id }) => id === own.behind)?.ride === 'boat' ? '🚣 Xuống thuyền' : own?.behind ? '🚲 Xuống xe' : riding ? '🚲 Xuống xe' : state.wallet.bike && spot && !inSea(spot) && !own?.ride ? '🚲 Lên xe' : ''), toggleRide, 'button');
+      show('ride-action', active && (own?.ride === 'boat' || own?.behind && state.roster.find(({ id }) => id === own.behind)?.ride === 'boat' ? '🚣 Xuống thuyền' : own?.behind ? '🚲 Xuống xe' : riding ? '🚲 Xuống xe' : state.wallet.bike && spot && zoneOf(spot) === 'land' && !inSea(spot) && !own?.ride ? '🚲 Lên xe' : ''), toggleRide, 'button');
       // Attractions within reach and the panel of the one being played.
       const near = active && !own?.behind && fun && Object.keys(attractions).find(id => tickets[id] !== undefined && fun[id] && nearRide(spot, id) && (state.solid || id === 'race'));
       const closed = near && fun[near].phase === 'run';
@@ -224,6 +242,8 @@ export function createExtras({ element, node, button, send, toast, sound, startT
       aim.on = false;
       const kind = own?.fun?.kind, hunting = hunter.look(time, active);
       beach.look(time, active);
+      diver.look(time, active && !own?.fun);
+      travelled(spot);
       if (!hunting) {
         if (!kind || !fun) tell('', '', []);
         else if (kind === 'karts') fair.kartsPanel(own, fun);
@@ -242,6 +262,6 @@ export function createExtras({ element, node, button, send, toast, sound, startT
       toggleRide();
       return true;
     },
-    reset() { banner.hidden = true; panel.hidden = sight.hidden = true; fun = null; flights = []; fair.reset(); hunter.reset(); beach.reset(); aim.on = false; aim.pointer = null; for (const control of slots.values()) control.hidden = true; },
+    reset() { banner.hidden = true; panel.hidden = sight.hidden = true; fun = null; flights = []; fair.reset(); hunter.reset(); beach.reset(); diver.reset(); zone = undefined; aim.on = false; aim.pointer = null; for (const control of slots.values()) control.hidden = true; },
   };
 }
