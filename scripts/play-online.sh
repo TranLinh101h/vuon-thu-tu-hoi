@@ -93,5 +93,7 @@ fi
 printf '\nLink công khai: %s\n' "$public_url"
 npm run smoke -- "$public_url" || printf 'Kiểm tra đường công khai lỗi. Tunnel vẫn mở để kiểm tra trên trình duyệt.\n' >&2
 printf '\nMở %s, tạo phòng rồi dùng nút Mời bạn. Ctrl+C để dừng.\n' "$public_url"
+printf 'Ngồi ngay máy này thì mở %s cho mượt nhất: không phải đi vòng qua ngrok, nút Mời bạn vẫn chép link công khai.\n' "$game_url"
+printf 'Hồ sơ lưu riêng cho từng địa chỉ. Lần đầu đổi địa chỉ, chép mã trong Hồ sơ rồi dán vào "Dùng hồ sơ từ thiết bị khác".\n'
 if command -v open >/dev/null; then open "$public_url" || true; fi
 wait "$agent_pid"

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { attractions, hut, barn, beachTop, bounds, coast, fields, gates, height, inSea, island, lake, onTrack, pier, regionAt, regions, seeded, shoreline, trailDistance, width, woods } from '../public/world.mjs';
-import { clock, toon } from './materials.mjs';
+import { clock, repeated, shadows, toon } from './materials.mjs';
 import { build, drum, orb, seeThrough, slab, textPlate, water } from './scenery.mjs';
 import { fromX, fromZ, toX, toZ, unit } from './layout.mjs';
 
@@ -124,7 +124,8 @@ const closeUp = 8.5;
  */
 function streamed(parts, spots, limit, { tall = 2.6, wide = 1.4, far = false } = {}) {
   const make = (geometry, material, shadow, count) => {
-    const mesh = new THREE.InstancedMesh(geometry, material, count);
+    const mesh = new THREE.InstancedMesh(geometry, repeated(material), count);
+    mesh.customDepthMaterial = shadows.repeated;
     mesh.frustumCulled = false; mesh.count = 0; mesh.visible = false; mesh.castShadow = Boolean(shadow);
     return mesh;
   };

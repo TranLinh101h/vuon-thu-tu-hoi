@@ -82,17 +82,23 @@ const spawn = [
   { x: 380, y: 323 }, { x: 410, y: 363 }, { x: 376, y: 398 },
   { x: 430, y: 328 }, { x: 453, y: 365 }, { x: 423, y: 406 },
 ];
-const send = (socket, event) => {
-  if (socket?.readyState === WebSocket.OPEN && socket.bufferedAmount < 128_000) {
-    socket.send(JSON.stringify(event));
-  }
-};
+const isOpen = socket => socket?.readyState === WebSocket.OPEN && socket.bufferedAmount < 128_000;
+const send = (socket, event) => { if (isOpen(socket)) socket.send(JSON.stringify(event)); };
+/** More unsent bytes than this mean a slow line. New positions would only queue up behind old ones there. */
+const backlog = 6000;
+/** Compressing keeps the dictionary between messages: snapshots repeat almost everything, so little is left of them. */
+const squeeze = { threshold: 200, zlibDeflateOptions: { level: 3, memLevel: 7 }, concurrencyLimit: 20 };
+/** A player who has not been heard for this long stops. Shorter gaps are ordinary hiccups of the network. */
+const silence = 400;
+const hundredth = value => Math.round(value * 100) / 100;
+const loopback = ['localhost', '127.0.0.1', '[::1]'];
+const fromHere = address => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(address);
 
 /** Moves a player along the held direction for the time that really passed since the last call. */
 function walk(player, now) {
   const seconds = Math.min(100, now - (player.walkedAt ?? now)) / 1000;
   player.walkedAt = now;
-  if (player.behind || heldBy(player) || now - player.input.at >= 250 || !(player.input.x || player.input.y)) return false;
+  if (player.behind || heldBy(player) || now - player.input.at >= silence || !(player.input.x || player.input.y)) return false;
   Object.assign(player, move(player, player.input.x, player.input.y, seconds, player.ride, player.fun ? racePace(player, player.boost) : 1));
   return true;
 }
@@ -101,7 +107,9 @@ export function createGameServer({ lotoInterval = 4000, reconnectMs = 60000, bot
   voiceIceServers = [{ urls: 'stun:stun.l.google.com:19302' }] } = {}) {
   const rooms = new Map();
   const bank = accounts(accountFile);
-  const wsServer = new WebSocketServer({ noServer: true, maxPayload: 16384 });
+  const wsServer = new WebSocketServer({ noServer: true, maxPayload: 16384, perMessageDeflate: squeeze });
+  /** Address that friends use, learned from the latest visitor who came through a tunnel on this machine. */
+  let shared;
   const server = createServer(async (request, response) => {
     const asset = assets.get(request.url?.split('?')[0]);
     if (!asset || !['GET', 'HEAD'].includes(request.method)) {
@@ -127,23 +135,37 @@ export function createGameServer({ lotoInterval = 4000, reconnectMs = 60000, bot
   });
 
   server.on('upgrade', (request, socket, head) => {
-    let validOrigin = false;
+    let validOrigin = false, near = false;
     try {
       const origin = new URL(request.headers.origin);
       validOrigin = ['http:', 'https:'].includes(origin.protocol) && origin.host === request.headers.host;
+      near = loopback.includes(origin.hostname);
+      if (validOrigin && !near && origin.protocol === 'https:' && fromHere(request.socket.remoteAddress)) shared = origin.origin;
     } catch { /* An origin is required for browser clients. */ }
     if (request.url !== '/ws' || !validOrigin || wsServer.clients.size >= 100) {
       socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
       return;
     }
-    wsServer.handleUpgrade(request, socket, head, client => wsServer.emit('connection', client));
+    wsServer.handleUpgrade(request, socket, head, client => { client.near = near; wsServer.emit('connection', client); });
   });
 
   const roster = room => [...room.players.values()].map(({ id, name, animal, x, y, input, facing, socket, castAt, fishCount, objectCount, wallet, carryingBucket, ride, behind, fun, boost, bow }) =>
-    ({ id, name, animal, x, y, push: input.x || input.y ? { x: input.x, y: input.y } : undefined, sequence: input.sequence, facing, online: !!socket,
+    ({ id, name, animal, x: hundredth(x), y: hundredth(y), push: input.x || input.y ? { x: input.x, y: input.y } : undefined, sequence: input.sequence, facing, online: !!socket,
       outfit: wallet.outfit, carrying: wallet.hand?.icon ?? (carryingBucket ? '🪣' : goodsCount(wallet) ? '🧺' : null), fishing: Boolean(castAt), fishCount, objectCount, ride: ride || undefined, behind: behind || undefined, fun: fun || undefined, boost: boost || undefined, bow: bow || undefined }));
   const broadcast = (room, event) => {
-    for (const player of room.players.values()) send(player.socket, event);
+    const text = JSON.stringify(event);
+    for (const { socket } of room.players.values()) if (isOpen(socket)) socket.send(text);
+  };
+  /** Positions to everybody. Whoever still has old ones on the way gets the newest as soon as the line is free. */
+  const snapshot = (room, now) => {
+    const waiting = [...room.players.values()].flatMap(({ socket }) => isOpen(socket) && (room.dirty || socket.behind) ? [socket] : []);
+    room.dirty = false;
+    if (!waiting.length) return;
+    let text;
+    for (const socket of waiting) {
+      socket.behind = socket.bufferedAmount > backlog;
+      if (!socket.behind) socket.send(text ??= JSON.stringify({ type: 'snapshot', tick: room.tick, time: now, players: roster(room), garden: gardenView(room.garden) }));
+    }
   };
   const funUpdate = room => broadcast(room, { type: 'fun', ...funView(room.fun) });
   const huntUpdate = room => broadcast(room, { type: 'hunt', ...huntView(room.hunt) });
@@ -244,7 +266,7 @@ export function createGameServer({ lotoInterval = 4000, reconnectMs = 60000, bot
     socket.room = room;
     socket.player = player;
     room.dirty = true;
-    send(socket, { type: 'welcome', time: Date.now(), room: room.key, session: player.session, id: player.id,
+    send(socket, { type: 'welcome', time: Date.now(), share: socket.near ? shared : undefined, room: room.key, session: player.session, id: player.id,
       account: player.account, wallet: player.wallet, players: roster(room), chat: room.chat, tables: viewFor(room, player), garden: gardenView(room.garden), farm: farmView(room), fun: funView(room.fun), hunt: huntView(room.hunt), beach: beachView(room.beach) });
   }
 
@@ -677,7 +699,6 @@ export function createGameServer({ lotoInterval = 4000, reconnectMs = 60000, bot
           return;
         }
         if (player.behind || heldBy(player) || player.gestureUntil > now || room.garden.visitors.includes(player.id) || Object.values(room.tables).some(t => t.seats.has(player.id))) return;
-        if ((message.x || message.y) && player.input.at && now - player.input.at < 15) return;
         if (![message.x, message.y].every(value => Number.isFinite(value) && Math.abs(value) <= 1) ||
           !Number.isSafeInteger(message.sequence) || message.sequence <= player.input.sequence) return;
         walk(player, now);
@@ -784,10 +805,7 @@ export function createGameServer({ lotoInterval = 4000, reconnectMs = 60000, bot
         continue;
       }
       room.dirty = updateGarden(room.garden, room.players, now, advance / 1000, token) || room.dirty;
-      if (!(room.tick % 2) && room.dirty) {
-        broadcast(room, { type: 'snapshot', tick: room.tick, time: now, players: roster(room), garden: gardenView(room.garden) });
-        room.dirty = false;
-      }
+      snapshot(room, now);
       let changed = false;
       for (const table of Object.values(room.tables)) {
         if (table === dice) continue;

@@ -3,7 +3,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { gates, loveHouse, pond, tables, trees } from '../public/world.mjs';
 import { market } from '../public/market.mjs';
-import { clock, toon } from './materials.mjs';
+import { clock, repeated, toon } from './materials.mjs';
 import { lawn, openLawn, paintGround } from './ground.mjs';
 import { random, stool, toX, toZ, unit } from './layout.mjs';
 
@@ -45,7 +45,7 @@ export function seeThrough(material) {
 }
 
 export function scatter(geometry, material, spots) {
-  const mesh = new THREE.InstancedMesh(geometry, material, spots.length);
+  const mesh = new THREE.InstancedMesh(geometry, repeated(material), spots.length);
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
   spots.forEach(({ x, y = 0, z, turn = 0, size = 1, tall = size, color }, i) => {
     mesh.setMatrixAt(i, m.compose(new THREE.Vector3(x, y, z), q.setFromAxisAngle(up, turn), new THREE.Vector3(size, tall, size)));

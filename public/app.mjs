@@ -351,6 +351,7 @@ function receive(event) {
       connected = true;
       identity = event.id;
       room = event.room;
+      friendsAddress = event.share;
       localStorage.setItem('vuon/account',event.account);
       element('restore-code').value = '';
       for (const id of ['wallet','drawer','wardrobe-open']) element(id).hidden = false;
@@ -424,11 +425,9 @@ function receive(event) {
       sound.play('chat');
       break;
     case 'emoji':
-      sound.play('emoji', nearness(spotOf(event.id)));
-      sound.call(roster.find(player => player.id === event.id)?.animal, nearness(spotOf(event.id)) * .8);
-      if (sitting && tableState[sitting].seats.includes(event.id)) {
-        tableScene.effect({ ...event, kind: 'emoji' }, performance.now());
-      } else reactions.set(event.id, { value: event.value, expires: performance.now() + 2400 });
+      // Already shown when the button was pressed.
+      if (event.id === identity && performance.now() - cheeredAt < 1500 && !sitting) break;
+      showEmoji(event);
       break;
     case 'wallet': updateWallet(event.wallet); break;
     case 'notice':
@@ -480,6 +479,14 @@ function receive(event) {
       break;
     default: extras.receive(event);
   }
+}
+
+let cheeredAt = -Infinity;
+function showEmoji(event) {
+  sound.play('emoji', nearness(spotOf(event.id)));
+  sound.call(roster.find(player => player.id === event.id)?.animal, nearness(spotOf(event.id)) * .8);
+  if (sitting && tableState[sitting].seats.includes(event.id)) tableScene.effect({ ...event, kind: 'emoji' }, performance.now());
+  else reactions.set(event.id, { value: event.value, expires: performance.now() + 2400 });
 }
 
 const playerName = id => roster.find(player => player.id === id)?.name ||
@@ -534,6 +541,8 @@ function updateRoster(players, time) {
   if (targetId) refreshGestureOptions();
 }
 
+/** Address for invitations while this browser sits next to the server and uses its short way. */
+let friendsAddress;
 function appendChat(event) {
   const messages = element('messages');
   const mine = event.id === identity;
@@ -1820,7 +1829,8 @@ else startSolid().catch(error => {
 });
 for (const [emoji, label] of Object.entries(emojiLabels)) {
   const control = button(emoji, () => {
-    send('emoji', { value: emoji });
+    const now = performance.now();
+    if (now - cheeredAt > 950 && send('emoji', { value: emoji }) && !sitting) { cheeredAt = now; showEmoji({ id: identity, value: emoji }); }
     element('emoji-list').closest('details').querySelector('summary').focus({ preventScroll: true });
   }, '');
   control.setAttribute('aria-label', label);
@@ -1957,7 +1967,7 @@ element('chat-form').addEventListener('submit', event => {
   if (input.value.trim() && send('chat', { value: input.value })) input.value = '';
 });
 element('invite').addEventListener('click', async () => {
-  const link = new URL('/#' + room, location.href).href;
+  const link = new URL('/#' + room, friendsAddress ?? location.href).href;
   try {
     await navigator.clipboard.writeText(link);
     toast('Đã sao chép link mời.');

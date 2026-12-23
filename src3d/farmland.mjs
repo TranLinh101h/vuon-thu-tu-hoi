@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { barn, bedOf, fields } from '../public/world.mjs';
 import { bedState, bedsPerField, crops, nextCare } from '../public/farm.mjs';
 import { findAt, findSpots } from '../public/wild.mjs';
-import { toon } from './materials.mjs';
+import { repeated, shadows, toon } from './materials.mjs';
 import { build, drum, orb, slab, textPlate } from './scenery.mjs';
 import { toX, toZ } from './layout.mjs';
 
@@ -58,7 +58,7 @@ export function createFarmland(library, scene) {
   const group = new THREE.Group(), paint = toon({ vertexColors: true }), swaying = toon({ vertexColors: true, sway: .04 });
   const soil = build([[slab(1.4, .16, 1.12, 0, .04, 0, .07, 1), '#ffffff'], ...[-.3, 0, .3].map(z => [slab(1.22, .07, .16, 0, .12, z, .035, 1), '#ffffff'])]);
   const frame = build([[slab(5.5, .05, 3.9, 0, .005, 0, .02), '#d9b878'], ...[-1, 1].flatMap(side => [[slab(5.6, .1, .1, 0, .06, side * 1.93, .04), '#b98350'], [slab(.1, .1, 3.9, side * 2.76, .06, 0, .04), '#b98350']])]);
-  const beds = new THREE.InstancedMesh(soil, toon(), fields.length * bedsPerField), frames = new THREE.InstancedMesh(frame, paint, fields.length);
+  const beds = new THREE.InstancedMesh(soil, toon(), fields.length * bedsPerField), frames = new THREE.InstancedMesh(frame, repeated(paint), fields.length);
   beds.receiveShadow = frames.receiveShadow = true;
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), color = new THREE.Color();
   const place = (mesh, i, x, y, z, turn, size) => mesh.setMatrixAt(i, m.compose(new THREE.Vector3(x, y, z), q.setFromAxisAngle(up, turn), new THREE.Vector3(size, size, size)));
@@ -72,7 +72,7 @@ export function createFarmland(library, scene) {
   for (const [id, [plant, fruit, places]] of Object.entries(plants)) {
     const limit = fields.length * bedsPerField * places.length;
     kinds[id] = { places, meshes: [new THREE.InstancedMesh(build(plant()), swaying, limit), new THREE.InstancedMesh(build(fruit()), swaying, limit)] };
-    for (const mesh of kinds[id].meshes) { mesh.count = 0; mesh.frustumCulled = false; mesh.castShadow = true; group.add(mesh); }
+    for (const mesh of kinds[id].meshes) { mesh.count = 0; mesh.frustumCulled = false; mesh.castShadow = true; mesh.customDepthMaterial = shadows.repeated; group.add(mesh); }
   }
   const sprout = new THREE.InstancedMesh(build([[drum(.02, .025, .14, 0, .07, 0, 5), '#8ccb62'], leaf(0, .13, 0, .3, .1, .4, '#93d468'), leaf(0, .13, 0, 3.4, .1, .4, '#93d468')]), swaying, 220);
   sprout.count = 0; sprout.frustumCulled = false;

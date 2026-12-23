@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { wardrobe } from '../public/market.mjs';
 import { backs, faces, hats } from './costumes.mjs';
-import { coatPaint, fabric, toon } from './materials.mjs';
+import { coatPaint, fabric, shadows, toon } from './materials.mjs';
 
 const materials = new Map();
 const cached = (key, make) => {
@@ -122,6 +122,7 @@ export class Pet {
     mesh.onBeforeShadow = () => shape.setDrawRange(0, Infinity);
     mesh.onBeforeRender = () => shape.setDrawRange(0, 0);
     mesh.castShadow = true;
+    mesh.customDepthMaterial = shadows.boned;
     this.shadow = mesh;
   }
 

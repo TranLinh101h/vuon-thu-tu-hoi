@@ -21,7 +21,7 @@ Người chơi chỉ cần `npm ci` và `npm start`, vì hai tệp 3D đã dựn
 | `public/models.bin` | `art3d/` (hình dáng, màu lông, biểu cảm, đồ vật) | `npm run models` |
 | `public/game3d.js` | `src3d/` (khu vườn, bàn chơi, hoạt ảnh, camera) | `npm run build` |
 
-`public/motion.mjs` làm mượt di chuyển: nhân vật của mình phản hồi ngay rồi khớp dần với máy chủ, người khác được vẽ trễ khoảng 0,13–0,28 giây để không bị giật khi mạng chập chờn. Cần điều khiển trên điện thoại đi được mọi hướng, kéo nhẹ thì đi chậm.
+`public/motion.mjs` làm mượt di chuyển: nhân vật của mình phản hồi ngay rồi khớp dần với máy chủ, người khác được vẽ trễ khoảng 0,08–0,28 giây (tùy độ chập chờn của mạng) để không bị giật. Máy chủ gửi vị trí 20 lần mỗi giây, nén bằng permessage-deflate nên mỗi người chỉ tốn khoảng 1 KB/giây. Đường truyền chậm thì bỏ vị trí cũ, chỉ gửi vị trí mới nhất. Cần điều khiển trên điện thoại đi được mọi hướng, kéo nhẹ thì đi chậm.
 
 ## Khu đất, nông trại và khám phá
 
@@ -118,7 +118,7 @@ Muốn chạy game và tunnel riêng, làm theo [hướng dẫn cài ngrok trên
 ngrok http http://127.0.0.1:3000
 ```
 
-Mở URL HTTPS do ngrok hiển thị, tạo phòng ở URL đó rồi mới sao chép link mời. Khách mở link trên trình duyệt. Gói Free có thể hiển thị trang xác nhận trước khi cho vào game. HTTP và WebSocket dùng cùng host. Nếu phiên bản ngrok hoặc cấu hình riêng thay đổi Host khi chuyển tiếp, cấu hình tunnel giữ Host công khai để khớp Origin. Tắt ngrok khi kết thúc buổi chơi.
+Mở URL HTTPS do ngrok hiển thị, tạo phòng ở URL đó rồi mới sao chép link mời. Người ngồi ngay máy chạy server nên mở `http://127.0.0.1:3000` để không phải đi vòng qua ngrok. Khi đã có ai vào bằng địa chỉ công khai, nút Mời bạn ở đó vẫn chép link công khai (`play-online.sh` tự làm bước này). Hồ sơ lưu riêng cho từng địa chỉ, lần đầu cần dán Mã hồ sơ. Khách mở link trên trình duyệt. Gói Free có thể hiển thị trang xác nhận trước khi cho vào game. HTTP và WebSocket dùng cùng host. Nếu phiên bản ngrok hoặc cấu hình riêng thay đổi Host khi chuyển tiếp, cấu hình tunnel giữ Host công khai để khớp Origin. Tắt ngrok khi kết thúc buổi chơi.
 
 Buổi thử đầu tiên nên dùng ba thiết bị, một thiết bị dùng 4G/5G. Chơi tối thiểu 30 phút, mở mục **Kết nối** dưới khu trò chuyện để đọc RTT p95, số lần ngắt và dữ liệu WebSocket theo tab. Thử tắt mạng 15 giây giữa ván rồi trở lại và kiểm tra đúng nhân vật, ghế, phiếu hoặc tay bài. Thời gian nối lại hiển thị trong mục này tính từ lúc game phát hiện mất kết nối và bao gồm thời gian ngắt mạng. Khi đối chiếu ngưỡng 5 giây, bấm giờ riêng từ lúc bật mạng trở lại. Mốc xem xét là p95 RTT dưới 200 ms và kết nối lại trong 5 giây kể từ lúc mạng hoạt động trở lại, trong giới hạn giữ ghế. Các số này cần đo trong buổi chơi thật.
 

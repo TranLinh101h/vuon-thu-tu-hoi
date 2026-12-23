@@ -1,5 +1,7 @@
 import { move, speed } from './world.mjs';
 
+/** Time between two snapshots of the server while something moves. */
+const beat = 50;
 /** Maps server timestamps to this device's clock and picks how far in the past others are drawn. */
 export function createTimeline() {
   const lags = [];
@@ -7,10 +9,10 @@ export function createTimeline() {
   return {
     observe(serverTime, now) {
       lags.push(now - serverTime);
-      if (lags.length > 60) lags.shift();
+      if (lags.length > 120) lags.shift();
       const sorted = [...lags].sort((a, b) => a - b);
       const jitter = sorted[Math.floor(sorted.length * .9)] - sorted[0];
-      const wanted = sorted[0] + Math.min(280, Math.max(130, 115 + jitter));
+      const wanted = sorted[0] + Math.min(280, Math.max(beat + 30, beat + 20 + jitter));
       shift = shift === undefined || Math.abs(wanted - shift) > 600 ? wanted : shift + (wanted - shift) * .12;
     },
     at: now => now - (shift ?? 0),
@@ -29,7 +31,7 @@ export function createTrack(first, time) {
       if (time <= last.time) return;
       if (Math.hypot(x - last.x, y - last.y) > 150) points.length = 0;
       // The server is silent while nothing moves, so the old position held until just before this one.
-      else if (time - last.time > 250) points.push({ ...last, time: time - 100, push: undefined });
+      else if (time - last.time > beat * 4) points.push({ ...last, time: time - beat, push: undefined });
       points.push({ time, x, y, push, ride, boost });
       while (points.length > 24) points.shift();
     },

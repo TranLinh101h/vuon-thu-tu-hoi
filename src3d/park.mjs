@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { createFairground } from './fair.mjs';
 import { attractions, height, trackPoint, track, width } from '../public/world.mjs';
 import { bolts, carGap, coasterAt, coasterRails, coasterRun, lanes, mud, seatPlace } from '../public/park.mjs';
-import { toon } from './materials.mjs';
+import { repeated, shadows, toon } from './materials.mjs';
 import { build, drum, orb, slab, textPlate } from './scenery.mjs';
 import { toX, toZ, unit } from './layout.mjs';
 
@@ -130,9 +130,9 @@ function archeryRange(paint) {
   const colors = ['#ffffff', '#ffffff', '#3a3542', '#3a3542', '#5fb3f0', '#5fb3f0', '#ff5d4d', '#ff5d4d', '#ffd35e', '#ffd35e'];
   const target = build([...colors.map((color, i) => [new THREE.CylinderGeometry(targetSize * (1 - i / 10), targetSize * (1 - i / 10), .05, 30).rotateX(Math.PI / 2).translate(0, targetTall, -.03 + i * .006), color]), [new THREE.CylinderGeometry(targetSize + .06, targetSize + .06, .12, 30).rotateX(Math.PI / 2).translate(0, targetTall, -.09), '#e3c07f'],
     ...[-1, 1].map(k => [drum(.05, .06, 1.75, 0, 0, 0, 7).rotateZ(k * .2).translate(k * .46, .82, -.2), '#a97a4e']), [drum(.05, .06, 1.5, 0, 0, 0, 7).rotateX(.4).translate(0, .7, -.5), '#a97a4e']]);
-  const targets = new THREE.InstancedMesh(target, paint, lanes.length), place = new THREE.Matrix4();
+  const targets = new THREE.InstancedMesh(target, repeated(paint), lanes.length), place = new THREE.Matrix4();
   lanes.forEach(({ x, targetY }, i) => targets.setMatrixAt(i, place.setPosition(toX(x), 0, toZ(targetY))));
-  targets.computeBoundingSphere(); targets.castShadow = true;
+  targets.computeBoundingSphere(); targets.castShadow = true; targets.customDepthMaterial = shadows.repeated;
   const [left, top, right, bottom] = attractions.archery.yard, middle = (left + right) / 2;
   const stand = new THREE.Mesh(build([...Array.from({ length: 5 }, (_, i) => [slab(1.25, 1.1, .7, toX(left + 24 + i * 48), .55, toZ(top + 12), .2, 1), i % 2 ? '#e8c36a' : '#f0cf7d']), ...Array.from({ length: 4 }, (_, i) => [slab(1.25, .8, .6, toX(left + 48 + i * 48), 1.45, toZ(top + 10), .2, 1), '#e3bb5f']),
     [slab((right - left) / unit, .1, .3, toX(middle), .86, toZ(bottom + 6), .04), '#dba872'], ...[left + 8, middle, right - 8].map(x => [drum(.06, .07, .84, toX(x), .42, toZ(bottom + 6), 8), '#96633f']),
@@ -163,7 +163,7 @@ export function createPark(library, scene, effects) {
   const flashes = bolts.map(({ x, y }) => { const mesh = new THREE.Mesh(boltShape, glow); mesh.position.set(toX(x), .7, toZ(y)); mesh.moves = true; group.add(mesh); return mesh; });
   group.add(puddle, shine);
 
-  const arrow = arrowShape(), stuck = new THREE.InstancedMesh(arrow, paint, 48);
+  const arrow = arrowShape(), stuck = new THREE.InstancedMesh(arrow, repeated(paint), 48);
   stuck.count = 0; stuck.frustumCulled = false;
   group.add(stuck);
   const moving = new Set([...fair.moving, ...coaster.cars, range.ribbon, ...flashes]);

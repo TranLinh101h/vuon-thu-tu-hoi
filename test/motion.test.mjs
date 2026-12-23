@@ -34,7 +34,7 @@ test('an animal that stood still does not slide before its first step', () => {
   track.add({ x: 514, y: 330, push: { x: 1, y: 0 } }, 9000);
   assert.equal(track.sample(8850).x, 500);
   assert.equal(track.sample(8850).speed, 0);
-  assert.ok(Math.abs(track.sample(8950).x - 507) < .01);
+  assert.ok(Math.abs(track.sample(8975).x - 507) < .01);
   track.add({ x: 514, y: 330 }, 9100);
   assert.deepEqual(track.sample(9900), { x: 514, y: 330, vx: 0, vy: 0, speed: 0 });
 });

@@ -58,6 +58,23 @@ export function toon({ color = '#ffffff', vertexColors = false, paint = '', rim 
 /** Shared time for wind and water, in seconds. */
 export const clock = { value: 0 };
 
+const copies = new WeakMap();
+/**
+ * The same material for meshes that are drawn many times at once. The renderer sets a material up again whenever
+ * it goes from a single mesh to a repeated one, several times in every picture, so each sort has its own.
+ */
+export function repeated(material) {
+  if (!copies.has(material)) {
+    const copy = material.clone();
+    copy.onBeforeCompile = material.onBeforeCompile;
+    copy.customProgramCacheKey = material.customProgramCacheKey;
+    copies.set(material, copy);
+  }
+  return copies.get(material);
+}
+/** Shadow materials, separate for the same reason. */
+export const shadows = { repeated: new THREE.MeshDepthMaterial(), boned: new THREE.MeshDepthMaterial() };
+
 export function coatPaint(pet) {
   return `diffuseColor.rgb = ${rgb(pet.coat)};` + pet.paint.map(([c, r, color, soft, one]) =>
     `diffuseColor.rgb = mix(diffuseColor.rgb, ${rgb(color)}, blob(${one ? 'p' : 'm'}, ${vec(c)}, ${vec(r)}, ${glsl(soft)}));`).join('\n');

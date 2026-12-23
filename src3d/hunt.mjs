@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { build, drum, orb, slab } from './scenery.mjs';
-import { toon } from './materials.mjs';
+import { repeated, shadows, toon } from './materials.mjs';
 import { toX, toZ, unit } from './layout.mjs';
 import { hut } from '../public/world.mjs';
 import { arrowTime } from '../public/hunt.mjs';
@@ -35,7 +35,7 @@ export function createHunting(library, scene, items, effects) {
   const keeper = new Pet(library, 'fox', { seed: 5, lite: true });
   keeper.root.scale.setScalar(.66); keeper.root.position.set(toX((hut.wall[0] + hut.wall[2]) / 2) + .55, .5, toZ(hut.wall[3]) - .5);
   group.add(home, sign, keeper.root);
-  const pool = (geometry, material, count) => { const mesh = new THREE.InstancedMesh(geometry, material, count); mesh.count = 0; mesh.frustumCulled = false; mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(mesh); return mesh; };
+  const pool = (geometry, material, count) => { const mesh = new THREE.InstancedMesh(geometry, repeated(material), count); mesh.customDepthMaterial = shadows.repeated; mesh.count = 0; mesh.frustumCulled = false; mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(mesh); return mesh; };
   const arrows = pool(arrowShape(), paint, 16), meat = pool(drumstick(), paint, 24), dots = pool(new THREE.CircleGeometry(.075, 12).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ff5d4d', transparent: true, opacity: .85, depthTest: false }), 22);
   const rings = pool(new THREE.RingGeometry(.3, .38, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffd35e', transparent: true, opacity: .8, depthWrite: false }), 24);
   dots.renderOrder = 6;

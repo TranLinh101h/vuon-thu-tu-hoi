@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { build, drum, orb, slab } from './scenery.mjs';
+import { shadows } from './materials.mjs';
 import { toX, toZ, unit } from './layout.mjs';
 import { attractions } from '../public/world.mjs';
 import { arena, bottles, cabinAt, cabinOf, cabins, tossSpots, wheel, wheelTurn } from '../public/park.mjs';
@@ -67,7 +68,7 @@ export function createFairground(paint, effects) {
   const rings = new THREE.InstancedMesh(new THREE.TorusGeometry(.135, .026, 7, 20).rotateX(Math.PI / 2), paint.clone(), 40), tint = new THREE.Color();
   rings.material.vertexColors = false;
   for (let i = 0; i < 40; i++) rings.setColorAt(i, tint.set(['#ff5d7a', '#ffb52e', '#4fb0ea'][i % 3]));
-  rings.count = 0; rings.frustumCulled = false; rings.castShadow = true;
+  rings.count = 0; rings.frustumCulled = false; rings.castShadow = true; rings.customDepthMaterial = shadows.repeated;
   group.add(ferris.group, stall, floor, rings, ...karts);
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), one = new THREE.Vector3(1, 1, 1), p = new THREE.Vector3(), seen = new WeakSet();
   let turn = 0, cars = [];
