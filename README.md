@@ -12,7 +12,7 @@ Game web 3D cho 1–6 người. Corgi, mèo cam, thỏ trắng, gấu trúc, v�
 
 ## Bản 3D
 
-Game vẽ bằng WebGL 2 qua Three.js. Máy không có WebGL 2 hoặc không tải được phần 3D sẽ tự dùng bản vẽ 2D cũ. Có thể mở bản 2D bằng cách thêm `?2d=1` vào địa chỉ, trước dấu `#`. Game chỉ vẽ những gì camera nhìn thấy, cây ở xa dùng mẫu đơn giản. Khi khung hình vẫn chậm, game tự giảm độ phân giải rồi tắt bóng đổ.
+Game vẽ bằng WebGL 2 qua Three.js. Máy không có WebGL 2 hoặc không tải được phần 3D sẽ tự dùng bản vẽ 2D cũ. Có thể mở bản 2D bằng cách thêm `?2d=1` vào địa chỉ, trước dấu `#`. Game chỉ vẽ những gì camera nhìn thấy, cây ở xa dùng mẫu đơn giản. Khi khung hình vẫn chậm, `src3d/pacer.mjs` tự giảm dần độ phân giải, độ chi tiết nhân vật rồi tắt bóng đổ, và thử nâng lại khi máy rảnh. Mức cuối cùng được nhớ trên thiết bị (`vuon/quality` trong localStorage) để lần sau vào không bị chậm lúc đầu. Shader và mô hình được nạp sẵn lúc mở game để không khựng khi tới vùng mới.
 
 Người chơi chỉ cần `npm ci` và `npm start`, vì hai tệp 3D đã dựng sẵn nằm trong `public`:
 

@@ -15,13 +15,16 @@ export function createLabels(root) {
     return entry;
   }
   const say = (entry, text) => { if (entry.text !== text) { entry.text = text; entry.element.textContent = text; } };
-  const put = (entry, x, y) => { entry.element.style.transform = 'translate3d(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px,0) translate(-50%,-100%)'; };
+  const put = (entry, x, y) => {
+    const place = 'translate3d(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px,0) translate(-50%,-100%)';
+    if (entry.spot !== place) entry.element.style.transform = entry.spot = place;
+  };
   return {
     begin() { frame++; },
     name(player, spot, own) {
       const entry = get('n' + player.id, 'tag-name' + (own ? ' own' : ''));
       say(entry, player.name); put(entry, spot.x, spot.y);
-      entry.element.style.opacity = player.online ? '' : '.55';
+      if (entry.online !== player.online) { entry.online = player.online; entry.element.style.opacity = player.online ? '' : '.55'; }
     },
     speech(id, spot, text, own, width) {
       const entry = get('s' + id, 'tag-speech' + (own ? ' own' : ''));

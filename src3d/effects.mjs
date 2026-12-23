@@ -40,6 +40,8 @@ export function createEffects(library, scene) {
     update(delta) {
       for (const [kind, list] of Object.entries(live)) {
         const mesh = pools[kind];
+        mesh.visible = list.length > 0;
+        if (!mesh.visible) continue;
         for (let i = list.length - 1; i >= 0; i--) {
           const bit = list[i];
           bit.age += delta;
@@ -59,8 +61,7 @@ export function createEffects(library, scene) {
           if (kind !== 'heart') mesh.setColorAt(i, c.set(bit.color));
         });
         mesh.count = list.length;
-        mesh.instanceMatrix.needsUpdate = true;
-        if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+        for (const data of [mesh.instanceMatrix, mesh.instanceColor]) if (data) { data.clearUpdateRanges(); data.addUpdateRange(0, list.length * data.itemSize); data.needsUpdate = true; }
       }
     },
   };

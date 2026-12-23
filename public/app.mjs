@@ -1261,6 +1261,7 @@ const mapState = () => {
   const field = ownField();
   return { x: self.x, y: self.y, heading, others: drawnPlayers.filter(player => player.id !== identity && player.online), field: field === undefined ? null : fields[field], path: route?.path };
 };
+let mapPicture;
 function refreshMap(now, input) {
   if (!self) return;
   if (input.x || input.y) heading = Math.atan2(input.x, -input.y);
@@ -1268,7 +1269,12 @@ function refreshMap(now, input) {
   if (next !== region || !element('region-name').textContent) { region = next; element('region-name').textContent = regions[region].icon + ' ' + regions[region].label; }
   if (now - mapDrawnAt < 90) return;
   mapDrawnAt = now;
-  drawMini(element('minimap-canvas'), mapState());
+  const state = mapState(), round = ({ x, y }) => Math.round(x) + ',' + Math.round(y);
+  const picture = [round(state), state.heading.toFixed(2), state.field ? round(state.field) : '', ...state.others.map(round), '|', ...(state.path ?? []).map(round)].join(' ');
+  // Nothing moved, so the last picture still fits.
+  if (picture === mapPicture) return;
+  mapPicture = picture;
+  drawMini(element('minimap-canvas'), state);
 }
 let mapToLand;
 function openMap() {

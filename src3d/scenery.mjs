@@ -121,7 +121,7 @@ function cottage(library) {
   const tiles = [];
   for (let row = 0; row < 5; row++) for (const side of [-1, 1]) for (let i = 0; i < 6; i++) {
     const t = (row + .5) / 5;
-    tiles.push([slab(.38, .07, .34, 0, 0, 0, .035).rotateZ(-side * .72).translate(side * (1.42 - t * 1.32), 1.32 + t * 1.18, -.86 + (i + .5) * .32 + (row % 2) * .06), (row + i) % 3 ? '#f07f97' : '#f79bae']);
+    tiles.push([slab(.38, .07, .34, 0, 0, 0, .035, 1).rotateZ(-side * .72).translate(side * (1.42 - t * 1.32), 1.32 + t * 1.18, -.86 + (i + .5) * .32 + (row % 2) * .06), (row + i) % 3 ? '#f07f97' : '#f79bae']);
   }
   const walls = new THREE.Mesh(build([
     [slab(2.3, 1.5, 1.6, 0, .75, 0, .12), '#fff0dc'], [slab(2.42, .24, 1.72, 0, .12, 0, .08), '#d9b591'],
@@ -228,8 +228,8 @@ export function createScenery(library, { detail = 1 } = {}) {
   group.add(scatter(rail, coloured, posts));
 
   const blade = mergeGeometries([-.05, 0, .05].map((x, i) => new THREE.ConeGeometry(.022, .17 + i % 2 * .07, 3).translate(x, .09, (i % 2) * .03)));
-  const petal = Array.from({ length: 5 }, (_, i) => [new THREE.SphereGeometry(.052, 6, 3).scale(1, .45, 1).translate(Math.cos(i * 1.257) * .06, .2, Math.sin(i * 1.257) * .06), '#ffffff']);
-  const bloom = build([...petal, [orb(.036, 0, .215, 0, 5), '#ffc845'], [drum(.01, .012, .2, 0, .1, 0, 4), '#6fae4e']]);
+  const petal = Array.from({ length: 5 }, (_, i) => [new THREE.SphereGeometry(.052, 5, 2).scale(1, .45, 1).translate(Math.cos(i * 1.257) * .06, .2, Math.sin(i * 1.257) * .06), '#ffffff']);
+  const bloom = build([...petal, [orb(.036, 0, .215, 0, 4), '#ffc845'], [drum(.01, .012, .2, 0, .1, 0, 4), '#6fae4e']]);
   const tufts = [], blooms = [];
   while (tufts.length < 620 * detail) {
     const x = next() * 960 - 30, y = next() * 600 - 20;

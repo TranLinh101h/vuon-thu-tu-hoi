@@ -15,13 +15,16 @@ const inVillage = (x, y) => x > -14 && x < width + 14 && y > -14 && y < height +
 function landMap(detail) {
   const cell = detail < 1 ? 16 : 12, w = Math.ceil(area.width / cell), h = Math.ceil(area.height / cell);
   const data = new Uint8Array(w * h * 4), colors = Object.fromEntries(Object.entries(regions).map(([id, { color }]) => [id, new THREE.Color(color).convertLinearToSRGB().toArray()]));
+  const open = Object.values(regions).filter(({ r }) => r), smooth = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
   const next = seeded(9), around = [[0, 0], [90, 20], [-80, 50], [20, -90], [-40, -70], [60, 80]];
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
     const x = area.left + (i + .5) * cell, y = area.top + (j + .5) * cell, sum = [0, 0, 0], at = (j * w + i) * 4;
     const bendX = Math.sin(y / 130) * 46, bendY = Math.sin(x / 150) * 46;
     for (const [dx, dy] of around) colors[regionAt({ x: x + dx + bendX, y: y + dy + bendY })].forEach((value, axis) => { sum[axis] += value / around.length; });
     const shade = (.97 + next() * .05) * 255;
-    for (let axis = 0; axis < 3; axis++) data[at + axis] = Math.min(255, sum[axis] * shade);
+    // Clearings are a little brighter. Mixed in here once instead of for every pixel of every frame.
+    const clear = .8 * Math.max(0, ...open.map(spot => 1 - smooth(spot.r * .5, spot.r + 24, Math.hypot(x - spot.x, y - spot.y))));
+    for (let axis = 0; axis < 3; axis++) data[at + axis] = Math.min(255, sum[axis] * shade * (1 + clear * .05) + clear * [13, 13, 4][axis]);
     data[at + 3] = Math.min(255, trailDistance(x, y, 128) * 2);
   }
   const map = new THREE.DataTexture(data, w, h);
@@ -43,7 +46,6 @@ function noiseMap() {
 
 function land(detail) {
   const material = new THREE.MeshLambertMaterial({ color: '#ffffff' }), map = { value: landMap(detail) }, noise = { value: noiseMap() };
-  const clearings = Object.values(regions).filter(({ r }) => r).map(({ x, y, r }) => `clear = max(clear, 1. - smoothstep(${(r * .5).toFixed(1)}, ${(r + 24).toFixed(1)}, distance(at, vec2(${x.toFixed(1)}, ${y.toFixed(1)})) + wobble * 16.));`).join('\n');
   material.onBeforeCompile = shader => {
     shader.uniforms.uLand = map;
     shader.uniforms.uNoise = noise;
@@ -57,9 +59,6 @@ function land(detail) {
       vec4 land = texture2D(uLand, (at - vec2(${area.left}., ${area.top}.)) / vec2(${area.width}., ${area.height}.));
       float soft = grain(vPlace * .55), fine = grain(vPlace * 5.5), wobble = grain(vPlace * 1.7) * 2. - 1.;
       vec3 grass = land.rgb * (.9 + soft * .17 + fine * .045);
-      float clear = 0.;
-      ${clearings}
-      grass = mix(grass, grass * 1.05 + vec3(.05, .05, .015), clear * .8);
       float away = land.a * 127.5 + wobble * 3.;
       vec3 sand = mix(vec3(.973, .886, .682), vec3(.953, .843, .608), smoothstep(14., 21., away)) * (.97 + fine * .06);
       grass = mix(grass * mix(.86, 1., smoothstep(27., 38., away)), vec3(.863, .722, .467), 1. - smoothstep(26., 29., away));
@@ -78,8 +77,13 @@ function land(detail) {
       }
       diffuseColor.rgb = paint(color);`);
   };
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(area.width / unit, area.height / unit).rotateX(-Math.PI / 2).translate(toX(area.left + area.width / 2), 0, toZ(area.top + area.height / 2)), material);
+  // The painted village lawn hides the middle, so the land leaves it out.
+  const [left, right, top, bottom] = [toX(area.left), toX(area.left + area.width), toZ(area.top), toZ(area.top + area.height)], hole = { x: 11.2, z: 6.9 };
+  const mesh = new THREE.Mesh(mergeGeometries([[left, right, top, -hole.z], [left, right, hole.z, bottom], [left, -hole.x, -hole.z, hole.z], [hole.x, right, -hole.z, hole.z]].map(([x0, x1, z0, z1]) =>
+    new THREE.PlaneGeometry(x1 - x0, z1 - z0).rotateX(-Math.PI / 2).translate((x0 + x1) / 2, 0, (z0 + z1) / 2))), material);
   mesh.position.y = -.02;
+  // Last of the solid things: pixels behind trees and animals are never worked out.
+  mesh.renderOrder = 1;
   mesh.receiveShadow = true;
   return mesh;
 }
@@ -149,7 +153,7 @@ function streamed(parts, spots, limit, { tall = 2.6, wide = 1.4, far = false } =
         mesh.visible = mesh.count > 0;
         if (!mesh.visible) continue;
         mesh.instanceMatrix.clearUpdateRanges(); mesh.instanceMatrix.addUpdateRange(0, mesh.count * 16); mesh.instanceMatrix.needsUpdate = true;
-        if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+        if (mesh.instanceColor) { mesh.instanceColor.clearUpdateRanges(); mesh.instanceColor.addUpdateRange(0, mesh.count * 3); mesh.instanceColor.needsUpdate = true; }
       }
     },
   };
@@ -209,22 +213,31 @@ const growth = {
 };
 const paved = [hut.wall, ...Object.values(attractions).flatMap(({ yard }) => yard ? [yard] : [])];
 const onPaving = (x, y) => paved.some(([left, top, right, bottom]) => x > left - 24 && x < right + 24 && y > top - 24 && y < bottom + 40);
-/** Grass and flowers grow from the cell number, so they need no storage however large the land is. */
+const bare = [];
+/** Grass and flowers grow from the cell number, so only the cells somebody has seen are kept. */
 function meadow(kind, detail, share, size) {
-  const step = 44;
+  const step = 44, cells = new Map();
+  /** The plants of one cell. Worked out once, because walking back and forth asks for the same cells again. */
+  const grow = (i, j) => {
+    const key = i * 4096 + j;
+    let list = cells.get(key);
+    if (!list) { list = [...plants(i, j)]; cells.set(key, list.length ? list : bare); }
+    return list;
+  };
+  function* plants(i, j) {
+    const next = seeded(i * 73856093 ^ j * 19349663 ^ share * 1000);
+    const x = (i + next()) * step, y = (j + next()) * step, region = regionAt({ x, y });
+    const set = growth[region];
+    if (!set || inVillage(x, y) || next() > share * set.many * detail || trailDistance(x, y, 40) < 31 || inLake(x, y) || farmYard(x, y) || region === 'park' && (onPaving(x, y) || onTrack({ x, y }).off < 70)) return;
+    const colors = set[kind], color = new THREE.Color(colors[Math.floor(next() * colors.length)]);
+    for (let n = kind === 'bloom' ? 3 : 2; n; n--) yield { x: x + (next() - .5) * 30, y: y + (next() - .5) * 26, turn: next() * 6, size: size * (.8 + next() * .6), color };
+  }
   return function* (view) {
     // Small plants are not worth drawing from a height or from far away.
     const wide = Math.min(16, view.wide), deep = Math.min(18, view.deep), near = Math.min(12, view.near);
     const x0 = Math.floor(fromX(view.x - wide) / step), x1 = Math.ceil(fromX(view.x + wide) / step);
     const y0 = Math.floor(fromZ(view.z - deep) / step), y1 = Math.ceil(fromZ(view.z + near) / step);
-    for (let j = y0; j <= y1; j++) for (let i = x0; i <= x1; i++) {
-      const next = seeded(i * 73856093 ^ j * 19349663 ^ share * 1000);
-      const x = (i + next()) * step, y = (j + next()) * step, region = regionAt({ x, y });
-      const set = growth[region];
-      if (!set || inVillage(x, y) || next() > share * set.many * detail || trailDistance(x, y, 40) < 31 || inLake(x, y) || farmYard(x, y) || region === 'park' && (onPaving(x, y) || onTrack({ x, y }).off < 70)) continue;
-      const colors = set[kind], color = colors[Math.floor(next() * colors.length)];
-      for (let n = kind === 'bloom' ? 3 : 2; n; n--) yield { x: x + (next() - .5) * 30, y: y + (next() - .5) * 26, turn: next() * 6, size: size * (.8 + next() * .6), color };
-    }
+    for (let j = y0; j <= y1; j++) for (let i = x0; i <= x1; i++) yield* grow(i, j);
   };
 }
 
@@ -265,7 +278,7 @@ export function createWilds(library, scene, effects, { detail = 1 } = {}) {
   const trees = [...woods, ...frontier()], of = kind => trees.filter(tree => tree.kind === kind);
   const stem = drum(.16, .24, .9, 0, .4, 0, 9);
   const blade = mergeGeometries([-.06, 0, .06].map((x, i) => new THREE.ConeGeometry(.026, .2 + i % 2 * .1, 3).translate(x, .1, (i % 2) * .03)));
-  const bloom = build([...Array.from({ length: 5 }, (_, i) => [new THREE.SphereGeometry(.056, 6, 3).scale(1, .45, 1).translate(Math.cos(i * 1.257) * .065, .22, Math.sin(i * 1.257) * .065), '#ffffff']), [orb(.038, 0, .235, 0, 5), '#ffc845'], [drum(.01, .012, .22, 0, .11, 0, 4), '#6fae4e']]);
+  const bloom = build([...Array.from({ length: 5 }, (_, i) => [new THREE.SphereGeometry(.056, 5, 2).scale(1, .45, 1).translate(Math.cos(i * 1.257) * .065, .22, Math.sin(i * 1.257) * .065), '#ffffff']), [orb(.038, 0, .235, 0, 4), '#ffc845'], [drum(.01, .012, .22, 0, .11, 0, 4), '#6fae4e']]);
   const stone = [], bush = [], cap = [], next = seeded(23);
   for (const { x, y, r } of Object.values(regions)) if (r) for (let n = 0; n < 16; n++) {
     const a = next() * 6.28, far = r + 8 + next() * 46, spot = { x: x + Math.cos(a) * far, y: y + Math.sin(a) * far * .96, turn: next() * 6, size: .5 + next() * .6 };
@@ -309,17 +322,22 @@ export function createWilds(library, scene, effects, { detail = 1 } = {}) {
   });
   scene.add(group);
   const last = { x: 1e9, z: 1e9 }, frustum = new THREE.Frustum(), lens = new THREE.Matrix4(), slack = 1.7;
+  let waiting = [];
   const air = new THREE.Color(sky.village), goal = new THREE.Color();
   return {
     group,
-    update(delta, now, eye, still, camera) {
-      const view = { x: eye.x, z: eye.z, wide: eye.distance * .42 * Math.max(1, eye.aspect) + 4.2, deep: eye.distance * .72 + 3.5, near: eye.distance * .3 + 5, tilt: eye.tilt ?? 0, slack };
+    update(delta, now, eye, still, camera, sight) {
+      const view = { x: eye.x, z: eye.z, ...sight, tilt: eye.tilt ?? 0, slack };
       if (eye.reach) Object.assign(view, { wide: eye.reach, deep: eye.reach, near: eye.reach });
-      if (Math.hypot(view.x - last.x, view.z - last.z) > 1.6 || Math.abs(view.wide - last.wide) > .8 || Math.abs(view.tilt - last.tilt) > .06) {
+      const moved = Math.hypot(view.x - last.x, view.z - last.z);
+      if (!waiting.length && (moved > 1.3 || Math.abs(view.wide - last.wide) > .8 || Math.abs(view.tilt - last.tilt) > .06) || moved > 4) {
         Object.assign(last, view);
         view.frustum = frustum.setFromProjectionMatrix(lens.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-        for (const layer of layers) layer.refill(view);
+        waiting = layers.map(layer => () => layer.refill(view));
+        // Walking spreads the work over a few frames. A jump or a turn needs everything at once.
+        if (moved > 4 || eye.filming) { for (const refill of waiting) refill(); waiting = []; }
       }
+      for (const refill of waiting.splice(0, 3)) refill();
       const region = regionAt({ x: fromX(eye.x), y: fromZ(eye.z) });
       air.lerp(goal.set(sky[region]), 1 - Math.exp(-delta * 1.4));
       scene.fog.color.copy(air); scene.background.copy(air); ocean.material.uniforms.uAir.value.copy(air);

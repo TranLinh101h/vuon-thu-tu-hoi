@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { botAnimals, closeActions, gardenActions, loveHouse, inSea, castSpot, poopDuration, tables } from '../public/world.mjs';
-import { market } from '../public/market.mjs';
+import { market, wardrobe } from '../public/market.mjs';
 import { loadLibrary } from './library.mjs';
 import { clock } from './materials.mjs';
 import { Pet } from './pet.mjs';
@@ -17,10 +17,20 @@ import { createBike, saddles } from './bikes.mjs';
 import { afloat, boatSeats, createBeachScene, createBoat } from './beach.mjs';
 import { createHunting } from './hunt.mjs';
 import { createPark } from './park.mjs';
+import { createPacer } from './pacer.mjs';
 import { childScale, fromX, fromZ, petScale, stool, toX, toZ, unit } from './layout.mjs';
 
-/** pixels: most that are drawn per frame, in millions, so that large and very sharp screens stay fluent too. */
-const quality = [{ ratio: 2, shadow: 1536, pixels: 3.2 }, { ratio: 1.5, shadow: 1024, pixels: 1.9 }, { ratio: 1.15, shadow: 1024, pixels: 1.2 }, { ratio: 1, shadow: 512, pixels: .8 }, { ratio: .8, shadow: 0, pixels: .55 }];
+/**
+ * pixels: most that are drawn per frame, in millions, so that large and very sharp screens stay fluent too.
+ * every: shadows are drawn again after this many frames. simple: who gets the light sculpt, 1 = the others, 2 = everyone.
+ */
+const quality = [{ ratio: 2, shadow: 1536, pixels: 3.2, every: 1, simple: 0 }, { ratio: 1.5, shadow: 1024, pixels: 1.9, every: 2, simple: 1 }, { ratio: 1.15, shadow: 1024, pixels: 1.2, every: 2, simple: 1 },
+  { ratio: 1, shadow: 512, pixels: .8, every: 3, simple: 2 }, { ratio: .8, shadow: 0, pixels: .55, every: 1, simple: 2 }, { ratio: .65, shadow: 0, pixels: .38, every: 1, simple: 2 }];
+/** The level this device ended on, so that the next visit does not start with lag. */
+const remembered = {
+  get() { try { const value = localStorage.getItem('vuon/quality'); return value === null ? NaN : Number(value); } catch { return NaN; } },
+  set(level) { try { localStorage.setItem('vuon/quality', String(level)); } catch { /* Private windows may refuse. */ } },
+};
 const pitch = .69;
 
 export function supported() {
@@ -37,7 +47,10 @@ function lights(scene) {
 /** The 3D garden. app.mjs keeps all game state and hands one frame of it to render(). */
 export async function createView({ canvas, overlay, stage, still }) {
   const library = await loadLibrary();
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+  const modest = matchMedia('(pointer: coarse)').matches, known = remembered.get();
+  let level = quality[known] ? known : modest ? 1 : 0;
+  const pacer = createPacer({ last: quality.length - 1, start: level });
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: level < 4, alpha: true, powerPreference: 'high-performance' });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -52,7 +65,6 @@ export async function createView({ canvas, overlay, stage, still }) {
   Object.assign(sun.shadow.camera, { left: -11, right: 11, top: 9, bottom: -9, near: 2, far: 34 });
   sun.shadow.bias = -.0006; sun.shadow.normalBias = .03; sun.shadow.radius = 5; sun.shadow.intensity = .55;
   const camera = new THREE.PerspectiveCamera(30, 1.6, .5, 120);
-  const modest = matchMedia('(pointer: coarse)').matches;
   const scenery = createScenery(library, { detail: modest ? .6 : 1 });
   scene.add(scenery.group);
   const effects = createEffects(library, scene);
@@ -72,12 +84,13 @@ export async function createView({ canvas, overlay, stage, still }) {
   const table = createTable({ library, items, contactShadows, lights });
   const portraits = createPortraits(library);
 
-  let level = modest ? 1 : 0, view = { width: 900, height: 560 }, home = canvas.parentElement, inTable = false;
-  let slow = 0, frames = 0, lost = false, before = 0, settled = false, count = 0;
+  let view = { width: 900, height: 560 }, home = canvas.parentElement, inTable = false;
+  let lost = false, count = 0;
   const eye = { x: 0, z: 0, distance: 17, ready: false };
   const actors = new Map(), kids = new Map(), piles = new Map(), shots = new Map(), lines = new Map(), rides = new Map();
   const point = new THREE.Vector3(), ray = new THREE.Raycaster(), floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
-  let drawn = [], clubs = 0;
+  const lens = new THREE.Frustum(), looking = new THREE.Matrix4(), village = new THREE.Box3(new THREE.Vector3(-16, -1, -12), new THREE.Vector3(16, 6, 12));
+  let drawn = [], clubs = 0, sight = reachOf(eye);
 
   canvas.addEventListener('webglcontextlost', event => { event.preventDefault(); lost = true; });
   canvas.addEventListener('webglcontextrestored', () => { lost = false; });
@@ -101,18 +114,12 @@ export async function createView({ canvas, overlay, stage, still }) {
     table.resize(view.width / view.height);
     applyQuality();
   }
-  /** Drops resolution first, then shadows, when frames keep arriving late. */
+  /** Lighter pictures while frames keep arriving late, better ones when there is room. */
   function watch(delta) {
-    if (settled || delta <= 0 || delta > .25 || document.hidden) return;
-    slow += delta; frames++;
-    if (frames < 60) return;
-    const pace = slow / frames;
-    slow = frames = 0;
-    if (before && pace > before * .94) {
-      // A lighter picture did not help, so the screen itself is this slow, as in battery saving. Go back and leave it.
-      level--; settled = true; applyQuality();
-    } else if (pace > .0215 && level < quality.length - 1) { before = pace; level++; applyQuality(); }
-    else before = 0;
+    if (document.hidden || pacer.step(delta) === undefined) return;
+    ({ level } = pacer);
+    remembered.set(level);
+    applyQuality();
   }
 
   /** A single canvas moves between the garden and the table, so textures stay on the GPU. */
@@ -182,7 +189,8 @@ export async function createView({ canvas, overlay, stage, still }) {
 
   function project(x, y, z) {
     point.set(x, y, z).project(camera);
-    return { x: (point.x + 1) / 2 * view.width, y: (1 - point.y) / 2 * view.height, seen: point.z < 1 };
+    const left = (point.x + 1) / 2 * view.width, top = (1 - point.y) / 2 * view.height;
+    return { x: left, y: top, seen: point.z < 1, inside: point.z < 1 && left > -140 && left < view.width + 140 && top > -20 && top < view.height + 90 };
   }
 
   function actFor(player, frame) {
@@ -304,7 +312,12 @@ export async function createView({ canvas, overlay, stage, still }) {
 
   function garden(frame) {
     const { now, delta, players, identity } = frame;
-    scenery.update(now, frame.garden);
+    const span = eye.reach ?? 0, close = (x, z, room = 0) => Math.abs(x - eye.x) < Math.max(span, sight.wide) + room && z > eye.z - Math.max(span, sight.deep) - room && z < eye.z + Math.max(span, sight.near) + room;
+    sight = reachOf(eye);
+    // Seen with the camera of the last frame, so the box is a little larger than the village.
+    lens.setFromProjectionMatrix(looking.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    scenery.group.visible = !eye.ready || lens.intersectsBox(village);
+    if (scenery.group.visible) scenery.update(now, frame.garden);
     park.update(now, eye, frame.fun, frame.time);
     contact.begin();
     const alive = new Set(), fishing = new Set(), rolling = new Set();
@@ -312,6 +325,7 @@ export async function createView({ canvas, overlay, stage, still }) {
     for (const player of players) {
       alive.add(player.id);
       const pet = actor(actors, player.id, player.animal, { lite: modest && player.id !== identity }, petScale);
+      pet.simplify(quality[level].simple > (player.id === identity ? 1 : 0) || modest && player.id !== identity);
       const seat = player.seat && stool(tables[player.seat.kind], player.seat.index, tables[player.seat.kind].capacity);
       const x = toX(seat ? seat.x : player.x), z = toZ(seat ? seat.y : player.y);
       const act = actFor(player, frame), swims = act.kind === 'swim';
@@ -322,16 +336,20 @@ export async function createView({ canvas, overlay, stage, still }) {
       else if (player.fun?.kind === 'race' && !player.fun.free) pet.heading = Math.PI / 2;
       else if (player.speed > .02) pet.heading = Math.atan2(player.vx, player.vy);
       else if (act.kind === 'wave' || act.mood) pet.heading *= .9;
+      const near = player.id === identity || close(x, z, 2);
       equip(pet, act, player);
       pet.dress(player.outfit);
       pet.fade(player.online);
       const ride = park.seat(player);
       pet.root.position.set(x, height, z);
       if (ride) { pet.root.position.copy(ride.position); park.orient(pet.root, ride.rails); pet.heading = pet.turn = 0; } else pet.root.quaternion.identity();
-      pet.root.visible = !(ride && player.id === identity && frame.fun?.seatView);
-      pet.update(delta, now, { ...act, speed: seat || ['fish', 'row', 'ride', 'perch', 'swim', 'whee', 'aim'].includes(act.kind) ? 0 : player.speed });
+      pet.root.visible = near && !(ride && player.id === identity && frame.fun?.seatView);
+      if (!near) pet.turn = pet.heading;
+      else pet.update(delta, now, { ...act, speed: seat || ['fish', 'row', 'ride', 'perch', 'swim', 'whee', 'aim'].includes(act.kind) ? 0 : player.speed });
       if (act.kind === 'ride') { rolling.add(player.id); pedal(pet, player, x, z); }
       if (player.ride === 'boat') { rolling.add(player.id); sail(pet, player, x, z, now); }
+      if (rolling.has(player.id)) rides.get(player.id).root.visible = near;
+      if (!near) { drawn.push({ player, x, z, height }); continue; }
       if (ride) { drawn.push({ player, x: ride.position.x, z: ride.position.z, height: ride.position.y, hits: ride.hits }); continue; }
       if (!swims && !inSea(player)) contact.add(x, z, act.kind === 'ride' ? .7 : .46 - pet.lift * .2);
       else if (swims && player.speed > .1 && (pet.dustAt ?? 0) < now) { pet.dustAt = now + 170; effects.burst(x, .1, z, ['#ffffff', '#c8f0ff'], 3); }
@@ -348,11 +366,12 @@ export async function createView({ canvas, overlay, stage, still }) {
       const pet = actor(actors, key, botAnimals[Number(id.split('-').at(-1))], { lite: true }, petScale);
       pet.heading = spot.heading;
       pet.root.position.set(toX(spot.x), .24, toZ(spot.y));
+      if (!(pet.root.visible = close(toX(spot.x), toZ(spot.y), 2))) continue;
       pet.update(delta, now, { kind: 'sit', time: now });
       contact.add(toX(spot.x), toZ(spot.y), .4);
     }
     // Machines at the wheel of bumper cars.
-    for (const car of park.cars) if (car.bot) {
+    for (const car of park.cars) if (car.bot && close(toX(car.x), toZ(car.y), 3)) {
       alive.add(car.id);
       const pet = actor(actors, car.id, car.animal, { lite: true }, petScale), ride = park.seat({ id: car.id, fun: { kind: 'karts' } });
       pet.root.position.copy(ride.position); park.orient(pet.root, ride.rails); pet.heading = pet.turn = 0;
@@ -366,11 +385,13 @@ export async function createView({ canvas, overlay, stage, still }) {
       const pet = actor(kids, child.id, child.animal, { lite: true }, childScale);
       if (child.speed > .02) pet.heading = Math.atan2(child.vx, child.vy);
       pet.root.position.set(toX(child.x), 0, toZ(child.y));
+      if (!(pet.root.visible = close(toX(child.x), toZ(child.y), 2))) { pet.turn = pet.heading; continue; }
       pet.update(delta, now, child.following === null ? { kind: 'think', time: now, speed: child.speed } : { speed: child.speed, mood: child.speed ? 'happy' : undefined });
       contact.add(toX(child.x), toZ(child.y), .28);
     }
     sweep(kids, small);
-    vendor.update(delta, now, frame.marketThrowing ? { kind: 'toss', time: now % 520, mood: 'dizzy' } : {});
+    vendor.root.visible = close(vendor.root.position.x, vendor.root.position.z, 2);
+    if (vendor.root.visible) vendor.update(delta, now, frame.marketThrowing ? { kind: 'toss', time: now % 520, mood: 'dizzy' } : {});
 
     for (const pile of frame.garden.piles) if (!piles.has(pile.id)) {
       const mesh = items.make('poop');
@@ -399,7 +420,7 @@ export async function createView({ canvas, overlay, stage, still }) {
     });
     farmland.update(now, frame.time, eye, frame.farm, new Map(players.map(player => [player.id, player.name])), identity);
     beach.update(now, eye, frame.beach, contact);
-    wilds.update(delta, now, eye, still.matches, camera);
+    wilds.update(delta, now, eye, still.matches, camera, sight);
     contact.end();
   }
 
@@ -430,26 +451,29 @@ export async function createView({ canvas, overlay, stage, still }) {
     }
   }
 
+  const mark3d = (key, spot, text) => { if (spot.inside) labels.place(key, spot, text); };
   function overlays(frame) {
     labels.begin();
     const { now, identity } = frame;
     for (const { player, x, z, height, hits } of drawn) {
       const spot = project(x, height + 1.52, z);
       if (!spot.seen) continue;
+      const bubble = frame.speech.get(player.id), talking = bubble?.expires > now;
+      if (talking) labels.speech(player.id, spot, bubble.value, player.id === identity, view.width);
+      if (!spot.inside) continue;
       if (hits !== undefined) labels.place('hits' + player.id, project(x, height + 1.95, z), '💥 ' + hits);
       labels.name(player, spot, player.id === identity);
       const impact = frame.impacts.get(player.id);
-      const bubble = frame.speech.get(player.id), reaction = frame.reactions.get(player.id);
-      if (bubble?.expires > now) labels.speech(player.id, spot, bubble.value, player.id === identity, view.width);
+      const reaction = frame.reactions.get(player.id);
       const mark = impact && now - impact.started < 1320 ? gardenActions[impact.action].impact : reaction?.expires > now ? reaction.value : '';
-      if (mark) labels.mark(player.id, spot, mark, bubble?.expires > now);
+      if (mark) labels.mark(player.id, spot, mark, talking);
     }
     if (identity) {
-      for (const [kind, entry] of Object.entries(tables)) labels.place(kind, project(toX(entry.x), 1.62, toZ(entry.y)), entry.label);
+      for (const [kind, entry] of Object.entries(tables)) mark3d(kind, project(toX(entry.x), 1.62, toZ(entry.y)), entry.label);
       const own = drawn.find(({ player }) => player.id === identity)?.player;
-      if (own) for (const beast of creatures.list) if (beast.root.visible && Math.hypot(beast.x - own.x, beast.y - own.y) < (own.bow ? 420 : 190)) labels.place(beast.id, project(toX(beast.x), beasts[beast.kind].tall + .3, toZ(beast.y)), beasts[beast.kind].label + (frame.hunt.left(beast) && ' ' + frame.hunt.left(beast)));
-      if (beach.rally) labels.place('ball', project(beach.rally.x, beach.rally.y, beach.rally.z), beach.rally.text);
-      labels.place('house', project(toX(loveHouse.x), 3.35, toZ(loveHouse.y)), 'Nhà tình yêu');
+      if (own) for (const beast of creatures.list) if (beast.root.visible && Math.hypot(beast.x - own.x, beast.y - own.y) < (own.bow ? 420 : 190)) mark3d(beast.id, project(toX(beast.x), beasts[beast.kind].tall + .3, toZ(beast.y)), beasts[beast.kind].label + (frame.hunt.left(beast) && ' ' + frame.hunt.left(beast)));
+      if (beach.rally) mark3d('ball', project(beach.rally.x, beach.rally.y, beach.rally.z), beach.rally.text);
+      mark3d('house', project(toX(loveHouse.x), 3.35, toZ(loveHouse.y)), 'Nhà tình yêu');
     }
     labels.end();
   }
@@ -482,7 +506,7 @@ export async function createView({ canvas, overlay, stage, still }) {
     renderer.setClearAlpha(1);
     // Shadows of small animals look the same at half the rate and cost almost as much as the picture.
     renderer.shadowMap.autoUpdate = false;
-    renderer.shadowMap.needsUpdate = level === 0 || !(count++ % 2);
+    renderer.shadowMap.needsUpdate = !(count++ % quality[level].every);
     renderer.render(scene, camera);
     api.stats = { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, level, cpu: performance.now() - started };
   }
@@ -539,11 +563,48 @@ export async function createView({ canvas, overlay, stage, still }) {
       piles.clear(); effects.clear(); labels.clear(); eye.ready = false;
     },
   };
+  /**
+   * Compiles every shader and hands every shape to the graphics card before the game starts.
+   * Otherwise the picture freezes for a moment whenever something comes into view for the first time.
+   */
+  async function warmUp() {
+    const changed = [], empty = [];
+    scene.traverse(node => {
+      if (node.isLight || node === scene || !node.isObject3D) return;
+      changed.push([node, node.visible, node.frustumCulled]);
+      node.visible = true; node.frustumCulled = false;
+      if (node.isInstancedMesh && !node.count) { empty.push(node); node.count = 1; }
+    });
+    camera.position.set(0, 14, 14); camera.lookAt(0, 0, 0); camera.updateMatrixWorld();
+    await Promise.race([renderer.compileAsync(scene, camera), new Promise(resolve => { setTimeout(resolve, 4000); })]);
+    // One picture of a single pixel is enough.
+    renderer.setViewport(0, 0, 1, 1);
+    renderer.render(scene, camera);
+    renderer.setViewport(0, 0, view.width, view.height);
+    for (const [node, visible, culled] of changed) { node.visible = visible; node.frustumCulled = culled; }
+    for (const mesh of empty) mesh.count = 0;
+  }
+  /** Clothes have shaders of their own. They are made ready one by one while the game already runs. */
+  function prepareClothes() {
+    const waiting = Object.entries(wardrobe).filter(([, { slot }]) => slot === 'top' || slot === 'pants');
+    const model = new Pet(library, 'corgi', { lite: true });
+    const next = () => {
+      const [id, { slot }] = waiting.pop();
+      model.dress({ [slot]: id });
+      if (!lost) renderer.compileAsync(model.root, camera, scene);
+      if (waiting.length) setTimeout(next, 250); else model.dispose();
+    };
+    setTimeout(next, 1500);
+  }
   home = canvas.parentElement;
   resize();
-  renderer.compile(scene, camera);
+  await warmUp();
+  prepareClothes();
   return api;
 }
+
+/** How far the ground around the camera target is in the picture. */
+const reachOf = ({ distance, aspect = 1.6 }) => ({ wide: distance * .42 * Math.max(1, aspect) + 4.2, deep: distance * .72 + 3.5, near: distance * .3 + 5 });
 
 /** Soft discs that keep feet on the ground even when real shadows are off. */
 function contactShadows(scene, count) {

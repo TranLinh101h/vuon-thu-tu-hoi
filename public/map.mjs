@@ -72,6 +72,20 @@ function person(ctx, x, y, size, own, heading) {
   ctx.restore();
 }
 
+const stickers = new Map();
+/** A round picture with an icon. Emoji are slow to draw, so each one is painted once and copied after that. */
+function sticker(icon, size, line) {
+  const key = icon + size;
+  if (stickers.has(key)) return stickers.get(key);
+  const picture = document.createElement('canvas'), side = picture.width = picture.height = Math.ceil(size * 1.6), ctx = picture.getContext('2d'), middle = side / 2;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#fffbe9'; ctx.strokeStyle = '#8b6a4c'; ctx.lineWidth = line;
+  ctx.beginPath(); ctx.arc(middle, middle, size * .6, 0, 7); ctx.fill(); ctx.stroke();
+  ctx.font = Math.round(size * .74) + 'px system-ui'; ctx.fillStyle = '#4b3a33'; ctx.fillText(icon, middle, middle + size * .05);
+  stickers.set(key, picture);
+  return picture;
+}
+
 /**
  * Small map: the land around the player with north up. Places outside it stay on the rim as pointers.
  * state: { x, y, heading, others, field, path }
@@ -88,7 +102,6 @@ export function drawMini(canvas, state) {
     for (const point of state.path) ctx.lineTo(px(point.x), py(point.y));
     ctx.stroke(); ctx.setLineDash([]);
   }
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   const size = w / 11, edge = size * .72;
   const marks = [...landmarks.filter(({ id }) => id !== 'farm'), ...spots, ...(state.field ? [{ icon: '🌾', ...state.field }] : [])];
   if (Math.abs(state.x - regions.village.x) > 560 || Math.abs(state.y - regions.village.y) > 400) marks.push({ icon: '🏡', ...regions.village });
@@ -96,9 +109,8 @@ export function drawMini(canvas, state) {
     const x = px(mark.x), y = py(mark.y), cx = Math.max(edge, Math.min(w - edge, x)), cy = Math.max(edge, Math.min(h - edge, y)), out = Math.hypot(cx - x, cy - y) > 1;
     if (out && (mark.near || ['market', 'house', 'hut'].includes(mark.id))) continue;
     ctx.globalAlpha = out ? .88 : 1;
-    ctx.fillStyle = '#fffbe9'; ctx.strokeStyle = '#8b6a4c'; ctx.lineWidth = w / 160;
-    ctx.beginPath(); ctx.arc(cx, cy, size * .6, 0, 7); ctx.fill(); ctx.stroke();
-    ctx.font = Math.round(size * .74) + 'px system-ui'; ctx.fillStyle = '#4b3a33'; ctx.fillText(mark.icon, cx, cy + size * .05);
+    const picture = sticker(mark.icon, size, w / 160);
+    ctx.drawImage(picture, cx - picture.width / 2, cy - picture.height / 2);
   }
   ctx.globalAlpha = 1;
   for (const { x, y } of state.others) person(ctx, Math.max(6, Math.min(w - 6, px(x))), Math.max(6, Math.min(h - 6, py(y))), w / 40);

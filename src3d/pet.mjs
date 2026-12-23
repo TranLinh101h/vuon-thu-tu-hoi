@@ -45,6 +45,16 @@ const gaits = {
   duck: { rate: 13, bounce: .045, roll: .2, leg: .6 }, fox: { rate: 12, bounce: .055, roll: .05, leg: .8 },
   squirrel: { rate: 14.5, bounce: .07, roll: .05, leg: .75 },
 };
+const silhouettes = new Map();
+/** The same sculpt with a draw range of its own, shared by every animal of a kind. */
+function silhouette(animal, { index, attributes }) {
+  if (!silhouettes.has(animal)) {
+    const shape = new THREE.BufferGeometry().setIndex(index);
+    for (const [name, data] of Object.entries(attributes)) shape.setAttribute(name, data);
+    silhouettes.set(animal, shape);
+  }
+  return silhouettes.get(animal);
+}
 const TAU = Math.PI * 2;
 const channels = ['hips', 'chest', 'head', 'armL', 'armR', 'legL', 'legR', 'earL', 'earR', 'tail1', 'tail2'];
 const blank = () => Object.fromEntries(channels.map(name => [name, [0, 0, 0]]));
@@ -74,6 +84,7 @@ export class Pet {
     this.skeleton = new THREE.Skeleton(list);
     this.coat = cached('coat-' + this.animal, () => toon({ paint: coatPaint(spec), rim: .3 }));
     this.skin = this.wear(this.animal + (lite ? '-lite' : ''), this.coat);
+    this.shade();
     this.scarf = this.pin('chest', neckwear(spec), plain());
     this.faces = {};
     for (const mood of library.moods) {
@@ -100,9 +111,18 @@ export class Pet {
     const mesh = new THREE.SkinnedMesh(this.library.geometry[name], material);
     mesh.bind(this.skeleton, new THREE.Matrix4());
     mesh.frustumCulled = false;
-    mesh.castShadow = true;
     this.body.add(mesh);
     return mesh;
+  }
+
+  /** The light sculpt throws the shadow. Nobody can tell, and it is a quarter of the work. */
+  shade() {
+    const mesh = this.wear(this.animal + '-lite', this.coat), shape = mesh.geometry = silhouette(this.animal, mesh.geometry);
+    // It takes part in the shadow pass only.
+    mesh.onBeforeShadow = () => shape.setDrawRange(0, Infinity);
+    mesh.onBeforeRender = () => shape.setDrawRange(0, 0);
+    mesh.castShadow = true;
+    this.shadow = mesh;
   }
 
   /** Rigid attachment authored in body space. */
@@ -151,6 +171,13 @@ export class Pet {
     return group;
   }
 
+  /** Swaps the sculpt of the body for the light one and back. */
+  simplify(simple) {
+    if (this.simple === simple) return;
+    this.simple = simple;
+    this.skin.geometry = this.library.geometry[this.animal + (simple ? '-lite' : '')];
+  }
+
   hold(object) {
     if (this.held === object) return;
     if (this.held) this.held.removeFromParent();
@@ -165,7 +192,7 @@ export class Pet {
   fade(online) {
     if (this.faded === !online) return;
     this.faded = !online;
-    for (const mesh of this.body.children) if (mesh.isSkinnedMesh) {
+    for (const mesh of this.body.children) if (mesh.isSkinnedMesh && mesh !== this.shadow) {
       const source = mesh.userData.solid ??= mesh.material;
       mesh.material = online ? source : cached(source.uuid + '-faded', () => {
         const copy = toon({ color: '#ffffff' });
